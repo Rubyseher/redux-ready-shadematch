@@ -15,7 +15,7 @@ staticSites:
       - key: VITE_APP_EMAIL
         value: hello@shadematch.app
       - key: VITE_APP_GITHUB
-        value: https://github.com
+        value: https://github.com/Rubyseher/redux-ready-shadematch
       - key: VITE_FIREBASE_API_KEY
         sync: false
       - key: VITE_FIREBASE_AUTH_DOMAIN
