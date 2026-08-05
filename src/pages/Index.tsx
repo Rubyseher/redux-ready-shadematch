@@ -263,8 +263,7 @@ export default function Index() {
                     <Github className="h-3.5 w-3.5" /> GitHub Repository
                   </a>
                 </li>
-                <li><a href="#" className="transition-colors hover:text-foreground">How It Works</a></li>
-                <li><a href="#" className="transition-colors hover:text-foreground">Privacy Policy</a></li>
+                
               </ul>
             </div>
             <div className="space-y-3">
