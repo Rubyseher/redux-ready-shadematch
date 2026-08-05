@@ -7,6 +7,8 @@ import {
   createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
+  setPersistence,
+  browserLocalPersistence,
   type User,
   type Auth,
 } from "firebase/auth";
@@ -43,6 +45,11 @@ if (isConfigured) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   db = getFirestore(app);
+  if (auth) {
+    setPersistence(auth, browserLocalPersistence).catch((err) => {
+      console.warn("Could not set auth persistence:", err);
+    });
+  }
 }
 
 const googleProvider = new GoogleAuthProvider();

@@ -91,7 +91,7 @@ export default function Index() {
         suggestions,
         usedAi,
       });
-      toast.success("Outfit saved to your history! 🎉");
+      toast.success("Outfit saved to your history!");
     } catch {
       toast.error("Failed to save outfit. Is Firebase configured?");
     } finally {
@@ -160,7 +160,7 @@ export default function Index() {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-sans text-base font-bold text-foreground sm:text-lg">
-                  ✨ Suggested Color Combinations
+                  Suggested Color Combinations
                 </h2>
                 {usedAi ? (
                   <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
@@ -208,7 +208,10 @@ export default function Index() {
         {selectedSuggestion && (
           <section className="animate-in fade-in slide-in-from-bottom-4 duration-500">
             <ErrorBoundary fallbackTitle="Shopping links failed to load">
-              <ShoppingLinks suggestion={selectedSuggestion} gender={gender} />
+              <ShoppingLinks
+                suggestion={selectedSuggestion}
+                gender={gender}
+              />
             </ErrorBoundary>
           </section>
         )}

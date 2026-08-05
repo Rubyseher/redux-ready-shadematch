@@ -16,7 +16,9 @@ export default function GenderSelector({ value, onChange }: GenderSelectorProps)
               : "text-muted-foreground hover:text-foreground"
             }`}
         >
-          <span className="text-sm leading-none sm:text-lg">{g === "men" ? "👨" : "👩"}</span>
+          <span className="material-symbols-outlined text-sm leading-none sm:text-lg">
+            {g === "men" ? "male" : "female"}
+          </span>
           <span className="capitalize">{g}</span>
         </button>
       ))}

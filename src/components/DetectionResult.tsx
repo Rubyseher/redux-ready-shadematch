@@ -1,4 +1,3 @@
-import { Shirt } from "lucide-react";
 import type { ClothType } from "@/lib/colorAnalysis";
 
 interface DetectionResultProps {
@@ -7,24 +6,38 @@ interface DetectionResultProps {
   colorHex: string;
 }
 
+const clothIcons: Record<ClothType, string> = {
+  shirt: "checkroom",
+  "t-shirt": "checkroom",
+  pants: "checkroom",
+  jacket: "checkroom",
+  dress: "checkroom",
+  skirt: "checkroom",
+  hoodie: "checkroom",
+  kurta: "checkroom",
+  saree: "checkroom",
+};
+
 const clothLabels: Record<ClothType, string> = {
-  shirt: "👔 Shirt",
-  "t-shirt": "👕 T-Shirt",
-  pants: "👖 Pants",
-  jacket: "🧥 Jacket",
-  dress: "👗 Dress",
-  skirt: "👗 Skirt",
-  hoodie: "🧥 Hoodie",
-  kurta: "🪷 Kurta",
-  saree: "🪷 Saree",
+  shirt: "Shirt",
+  "t-shirt": "T-Shirt",
+  pants: "Pants",
+  jacket: "Jacket",
+  dress: "Dress",
+  skirt: "Skirt",
+  hoodie: "Hoodie",
+  kurta: "Kurta",
+  saree: "Saree",
 };
 
 export default function DetectionResult({ clothType, colorName, colorHex }: DetectionResultProps) {
   return (
     <div className="glass-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-6">
       <div className="flex items-center gap-4 sm:gap-6">
-        <div className="rounded-xl bg-primary/10 p-3 sm:p-4">
-          <Shirt className="h-6 w-6 text-primary sm:h-8 sm:w-8" />
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 sm:h-14 sm:w-14">
+          <span className="material-symbols-outlined text-2xl text-primary">
+            {clothIcons[clothType] || "checkroom"}
+          </span>
         </div>
         <div className="flex-1">
           <p className="text-xs font-medium text-muted-foreground sm:text-sm">Detected Clothing</p>

@@ -7,6 +7,16 @@ interface ColorSuggestionCardProps {
 }
 
 export default function ColorSuggestionCard({ suggestion, onClick, isSelected }: ColorSuggestionCardProps) {
+  const itemIcon = suggestion.itemType.toLowerCase().includes("shoe")
+    ? "directions_run"
+    : suggestion.itemType.toLowerCase().includes("pant")
+    ? "checkroom"
+    : suggestion.itemType.toLowerCase().includes("skirt") || suggestion.itemType.toLowerCase().includes("dress")
+    ? "checkroom"
+    : suggestion.itemType.toLowerCase().includes("hoodie") || suggestion.itemType.toLowerCase().includes("shirt")
+    ? "checkroom"
+    : "checkroom";
+
   return (
     <button
       onClick={() => onClick(suggestion)}
@@ -17,9 +27,13 @@ export default function ColorSuggestionCard({ suggestion, onClick, isSelected }:
         }`}
     >
       <div
-        className="h-12 w-12 shrink-0 rounded-lg shadow-inner ring-1 ring-border/50"
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg shadow-inner ring-1 ring-border/50"
         style={{ backgroundColor: suggestion.colorHex }}
-      />
+      >
+        <span className="material-symbols-outlined text-xl text-foreground">
+          {itemIcon}
+        </span>
+      </div>
       <div className="min-w-0">
         <p className="font-medium text-foreground">{suggestion.colorName}</p>
         <p className="text-sm text-muted-foreground">{suggestion.itemType}</p>

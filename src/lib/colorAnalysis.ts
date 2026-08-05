@@ -74,10 +74,19 @@ export type ClothType = "shirt" | "t-shirt" | "pants" | "jacket" | "dress" | "sk
 // Simple aspect-ratio + user-context based cloth type detection
 export function detectClothType(img: HTMLImageElement): ClothType {
   const ratio = img.naturalWidth / img.naturalHeight;
-  if (ratio > 1.2) return "t-shirt";
-  if (ratio > 0.85) return "shirt";
-  if (ratio < 0.6) return "pants";
-  return "shirt";
+
+  // Wide images are more likely shirts / tees.
+  if (ratio >= 1.2) return "t-shirt";
+  if (ratio >= 0.85) return "shirt";
+
+  // Moderately portrait images may represent outerwear.
+  if (ratio >= 0.65) return "jacket";
+
+  // Tall portrait images are often dresses or skirts.
+  if (ratio >= 0.45) return "dress";
+
+  // Very narrow images are most likely pants.
+  return "pants";
 }
 
 export interface ColorSuggestion {
@@ -237,19 +246,78 @@ export function getShoppingLinks(
 
   return [
     {
+      store: "Pinterest",
+      url: `https://www.pinterest.com/search/pins/?q=${query}`,
+      icon: "push_pin",
+    },
+    {
       store: "Amazon India",
       url: `https://www.amazon.in/s?k=${query}`,
-      icon: "🛒",
+      icon: "shopping_cart",
     },
     {
       store: "Myntra",
       url: `https://www.myntra.com/${genderQuery}-${itemType.toLowerCase().replace(/\s+/g, "-")}?rawQuery=${query}`,
-      icon: "👗",
+      icon: "checkroom",
     },
     {
       store: "Flipkart",
       url: `https://www.flipkart.com/search?q=${query}`,
-      icon: "🏪",
+      icon: "storefront",
     },
   ];
 }
+
+const fashionPreviewImages: Record<string, string[]> = {
+  shirt: [
+    "https://images.unsplash.com/photo-1512436991641-6745cdb1723f?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1495121605193-b116b5b9c8ce?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1520975911072-0ccdb0dd2a78?auto=format&fit=crop&w=400&q=80",
+  ],
+  "t-shirt": [
+    "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1512436991641-6745cdb1723f?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1495121605193-b116b5b9c8ce?auto=format&fit=crop&w=400&q=80",
+  ],
+  pants: [
+    "https://images.unsplash.com/photo-1512436991641-6745cdb1723f?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1521335629791-ce4aec67ddaf?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1562158070-4c41b44f2ffc?auto=format&fit=crop&w=400&q=80",
+  ],
+  jacket: [
+    "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1520975911072-0ccdb0dd2a78?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1503341455253-b2e723bb3dbb?auto=format&fit=crop&w=400&q=80",
+  ],
+  dress: [
+    "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1520975911072-0ccdb0dd2a78?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1495121605193-b116b5b9c8ce?auto=format&fit=crop&w=400&q=80",
+  ],
+  skirt: [
+    "https://images.unsplash.com/photo-1520975911072-0ccdb0dd2a78?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1495121605193-b116b5b9c8ce?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=400&q=80",
+  ],
+  hoodie: [
+    "https://images.unsplash.com/photo-1512436991641-6745cdb1723f?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1521335629791-ce4aec67ddaf?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=400&q=80",
+  ],
+  kurta: [
+    "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1520975911072-0ccdb0dd2a78?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1495121605193-b116b5b9c8ce?auto=format&fit=crop&w=400&q=80",
+  ],
+  saree: [
+    "https://images.unsplash.com/photo-1495121605193-b116b5b9c8ce?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1520975911072-0ccdb0dd2a78?auto=format&fit=crop&w=400&q=80",
+  ],
+  default: [
+    "https://images.unsplash.com/photo-1512436991641-6745cdb1723f?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1521335629791-ce4aec67ddaf?auto=format&fit=crop&w=400&q=80",
+    "https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?auto=format&fit=crop&w=400&q=80",
+  ],
+};
+
