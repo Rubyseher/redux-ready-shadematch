@@ -6,7 +6,7 @@ import ColorSuggestionCard from "@/components/ColorSuggestionCard";
 import ShoppingLinks from "@/components/ShoppingLinks";
 import UserMenu from "@/components/UserMenu";
 import ThemeToggle from "@/components/ThemeToggle";
-import OutfitHistory from "@/components/OutfitHistory";
+import OutfitHistoryModal from "@/components/OutfitHistoryModal";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -18,6 +18,7 @@ import {
 } from "@/lib/colorAnalysis";
 import { getAIColorSuggestions, isGeminiConfigured } from "@/lib/geminiService";
 import { saveOutfit } from "@/lib/firebase";
+import { createThumbnail } from "@/lib/imageUtils";
 import { APP_NAME, APP_TAGLINE, APP_DESCRIPTION, APP_EMAIL, APP_GITHUB } from "@/lib/config";
 import { Sparkles, Lock, Brain, Cpu, Github, Mail, Heart, BookmarkCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -34,6 +35,7 @@ export default function Index() {
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [usedAi, setUsedAi] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [thumbnail, setThumbnail] = useState<string | null>(null);
 
   const fetchAISuggestions = useCallback(
     async (type: ClothType, colorName: string, g: "men" | "women") => {
@@ -60,6 +62,7 @@ export default function Index() {
       setClothType(type);
       setDetectedColor({ name: color.name, hex: color.hex });
       setSelectedSuggestion(null);
+      setThumbnail(createThumbnail(img));
       const combos = await fetchAISuggestions(type, color.name, gender);
       setSuggestions(combos);
     },
@@ -90,6 +93,8 @@ export default function Index() {
         gender,
         suggestions,
         usedAi,
+        thumbnail: thumbnail ?? undefined,
+        selectedItem: selectedSuggestion ?? undefined,
       });
       toast.success("Outfit saved to your history!");
     } catch {
@@ -97,7 +102,7 @@ export default function Index() {
     } finally {
       setIsSaving(false);
     }
-  }, [user, clothType, detectedColor, suggestions, gender, usedAi]);
+  }, [user, clothType, detectedColor, suggestions, gender, usedAi, thumbnail, selectedSuggestion]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -116,6 +121,7 @@ export default function Index() {
           <div className="flex items-center gap-2 sm:gap-3">
             <GenderSelector value={gender} onChange={handleGenderChange} />
             <ThemeToggle />
+            <OutfitHistoryModal />
             <UserMenu />
           </div>
         </div>
@@ -234,11 +240,6 @@ export default function Index() {
             </div>
           </section>
         )}
-
-        {/* Outfit History (logged-in users only, real-time from Firestore) */}
-        <ErrorBoundary fallbackTitle="Outfit history failed to load">
-          <OutfitHistory />
-        </ErrorBoundary>
 
       </main>
 

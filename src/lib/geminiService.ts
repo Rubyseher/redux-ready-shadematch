@@ -12,6 +12,27 @@ const suggestionCache = new Map<string, ColorSuggestion[]>();
 let lastRequestAt = 0;
 const MIN_REQUEST_GAP_MS = 3000; // basic throttling to avoid hitting RPM hard limits
 
+function isSafeString(value: unknown) {
+  return typeof value === "string" && value.trim().length > 0 && value.trim().length <= 80;
+}
+
+function isValidHexColor(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/.test(value.trim())
+  );
+}
+
+function isValidSuggestion(suggestion: unknown): suggestion is ColorSuggestion {
+  return (
+    typeof suggestion === "object" &&
+    suggestion !== null &&
+    isSafeString((suggestion as any).itemType) &&
+    isSafeString((suggestion as any).colorName) &&
+    isValidHexColor((suggestion as any).colorHex)
+  );
+}
+
 function getGenAI(): GoogleGenerativeAI | null {
   if (!API_KEY || API_KEY === "your_gemini_api_key_here") return null;
   if (!genAI) genAI = new GoogleGenerativeAI(API_KEY);
@@ -105,23 +126,26 @@ Consider current fashion trends, color theory, and seasonal versatility. Mix dif
       .replace(/,\s*}/g, "}")
       .replace(/[\x00-\x1F\x7F]/g, ""); // control characters
 
-    const parsed = JSON.parse(jsonStr) as ColorSuggestion[];
-    console.log("🤖 Parsed suggestions:", parsed.length);
-    
-    // Validate structure
+    const parsed = JSON.parse(jsonStr) as unknown;
+    console.log("🤖 Parsed suggestions:", Array.isArray(parsed) ? parsed.length : 0);
+
     if (!Array.isArray(parsed) || parsed.length === 0) {
       console.error("🤖 Invalid parsed structure");
       return null;
     }
-    const valid = parsed.every(
-      (s) => s.itemType && s.colorName && s.colorHex?.startsWith("#")
-    );
-    if (!valid) {
+
+    const validSuggestions = parsed.filter(isValidSuggestion).map((suggestion) => ({
+      itemType: suggestion.itemType.trim(),
+      colorName: suggestion.colorName.trim(),
+      colorHex: suggestion.colorHex.trim(),
+    }));
+
+    if (validSuggestions.length === 0) {
       console.error("🤖 Suggestions failed validation");
       return null;
     }
 
-    const finalSuggestions = parsed.slice(0, 6);
+    const finalSuggestions = validSuggestions.slice(0, 6);
     suggestionCache.set(cacheKey, finalSuggestions);
     console.log("✅ AI suggestions ready!");
     return finalSuggestions;

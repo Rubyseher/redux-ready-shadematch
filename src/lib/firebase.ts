@@ -72,6 +72,12 @@ export const logout = () => {
 };
 
 // ─── Firestore: Outfit History ──────────────────────────────────
+export interface OutfitSuggestion {
+  itemType: string;
+  colorName: string;
+  colorHex: string;
+}
+
 export interface OutfitRecord {
   id?: string;
   userId: string;
@@ -79,15 +85,24 @@ export interface OutfitRecord {
   detectedColor: string;
   detectedColorHex: string;
   gender: string;
-  suggestions: { itemType: string; colorName: string; colorHex: string }[];
+  suggestions: OutfitSuggestion[];
   usedAi: boolean;
   createdAt: any;
+  /** Downscaled JPEG data URL of the uploaded photo. Optional: older records
+   *  predate this field, and thumbnailing can fail on tainted canvases. */
+  thumbnail?: string;
+  /** The suggestion the user actually clicked before saving, if any. */
+  selectedItem?: OutfitSuggestion;
 }
 
 export const saveOutfit = async (data: Omit<OutfitRecord, "id" | "createdAt">) => {
   if (!db) throw new Error("Firebase not configured");
+  // Firestore rejects undefined values, and thumbnail/selectedItem are optional.
+  const payload = Object.fromEntries(
+    Object.entries(data).filter(([, value]) => value !== undefined)
+  );
   return addDoc(collection(db, "outfits"), {
-    ...data,
+    ...payload,
     createdAt: serverTimestamp(),
   });
 };

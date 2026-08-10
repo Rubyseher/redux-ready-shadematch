@@ -236,13 +236,20 @@ export function getColorCombinations(
   return suggestions;
 }
 
+const safeSearchQuery = (value: string) =>
+  encodeURIComponent(value.trim().replace(/[^a-zA-Z0-9\s-]/g, "").slice(0, 60));
+
+const safePathSegment = (value: string) =>
+  value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+
 export function getShoppingLinks(
   colorName: string,
   itemType: string,
   gender: "men" | "women"
 ): { store: string; url: string; icon: string }[] {
   const genderQuery = gender === "men" ? "men" : "women";
-  const query = encodeURIComponent(`${colorName} ${itemType} for ${genderQuery}`);
+  const query = safeSearchQuery(`${colorName} ${itemType} for ${genderQuery}`);
+  const safeItemPath = safePathSegment(itemType);
 
   return [
     {
@@ -257,7 +264,7 @@ export function getShoppingLinks(
     },
     {
       store: "Myntra",
-      url: `https://www.myntra.com/${genderQuery}-${itemType.toLowerCase().replace(/\s+/g, "-")}?rawQuery=${query}`,
+      url: `https://www.myntra.com/${genderQuery}-${safeItemPath}?rawQuery=${query}`,
       icon: "checkroom",
     },
     {
