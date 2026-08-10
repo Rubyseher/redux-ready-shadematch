@@ -121,7 +121,18 @@ export const subscribeToOutfits = (
     const outfits = snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as OutfitRecord));
     callback(outfits);
   }, (error) => {
-    console.error("Firestore subscription error:", error);
+    // failed-precondition means the composite index for
+    // (userId ==, createdAt desc) is missing. Without calling it out, the
+    // empty callback below renders as a normal "no saved outfits" state.
+    if ((error as { code?: string }).code === "failed-precondition") {
+      console.error(
+        "Firestore needs a composite index for this query — saved outfits exist but cannot be listed.",
+        "\nOpen the link in the error below to create it (takes a minute to build):\n",
+        error
+      );
+    } else {
+      console.error("Firestore subscription error:", error);
+    }
     callback([]);
   });
 };
