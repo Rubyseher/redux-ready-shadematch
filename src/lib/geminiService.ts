@@ -161,7 +161,15 @@ Consider current fashion trends, color theory, and seasonal versatility. Mix dif
       message.toLowerCase().includes("not supported");
 
     if (isQuota) {
-      console.warn("🤖 Gemini quota reached. Falling back to rule-based suggestions.");
+      // A 429 on the very first call usually means this project has no
+      // free-tier allocation for MODEL (limit: 0) rather than real overuse,
+      // so surface the API's own explanation instead of guessing.
+      console.warn(
+        `🤖 Gemini returned 429 for model "${MODEL}". Falling back to rule-based suggestions.`,
+        `\nIf the message below mentions a limit of 0, this model has no free-tier quota on your key's project —`,
+        `set VITE_GEMINI_MODEL to gemini-2.0-flash or gemini-2.5-flash.`,
+        `\nAPI said: ${message}`
+      );
       return null;
     }
 
