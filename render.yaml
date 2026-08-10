@@ -32,5 +32,8 @@ staticSites:
         sync: false
       - key: VITE_GEMINI_API_KEY
         sync: false
+      # Leave unset so the app can walk its own candidate list and pick
+      # whichever model this API key's project actually has quota for.
+      # Pinning a single model here overrides that and fails hard on a 429.
       - key: VITE_GEMINI_MODEL
-        value: gemini-2.0-flash-lite
+        value: ""
