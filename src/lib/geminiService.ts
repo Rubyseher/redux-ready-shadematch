@@ -39,16 +39,42 @@ function getGenAI(): GoogleGenerativeAI | null {
   return genAI;
 }
 
+/** Models tried in order when the configured one has no quota on this key's
+ *  project. A 429 for one model says nothing about the others, since free-tier
+ *  allocation is granted per model. */
+const FALLBACK_MODELS = ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.0-flash-lite"];
+
+const modelCandidates = () => [MODEL, ...FALLBACK_MODELS.filter((m) => m !== MODEL)];
+
+/** Note: "rate" alone would match "generateContent" in the error URL, marking
+ *  every failure retryable. Match the phrases that actually denote throttling. */
+function isRateLimited(error: any) {
+  const status = error?.status ?? error?.cause?.status;
+  const message = error?.message?.toLowerCase?.() || "";
+  return (
+    status === 429 ||
+    message.includes("429") ||
+    message.includes("quota") ||
+    message.includes("rate limit") ||
+    message.includes("resource_exhausted")
+  );
+}
+
+function isModelUnavailable(error: any) {
+  const status = error?.status ?? error?.cause?.status;
+  const message = error?.message?.toLowerCase?.() || "";
+  return status === 404 || message.includes("not found") || message.includes("not supported");
+}
+
 async function generateWithRetry(model: ReturnType<GoogleGenerativeAI["getGenerativeModel"]>, prompt: string) {
   const maxRetries = 2;
+  let lastError: unknown;
   for (let i = 0; i <= maxRetries; i++) {
     try {
       return await model.generateContent(prompt);
     } catch (error: any) {
-      const status = error?.status ?? error?.cause?.status;
-      const message = error?.message?.toLowerCase?.() || "";
-      const is429 = status === 429 || message.includes("429") || message.includes("quota") || message.includes("rate");
-      if (is429 && i < maxRetries) {
+      lastError = error;
+      if (isRateLimited(error) && i < maxRetries) {
         const delay = Math.pow(2, i) * 1000; // 1s, 2s
         await new Promise((res) => setTimeout(res, delay));
         continue;
@@ -56,6 +82,7 @@ async function generateWithRetry(model: ReturnType<GoogleGenerativeAI["getGenera
       throw error;
     }
   }
+  throw lastError;
 }
 
 export async function getAIColorSuggestions(
@@ -92,12 +119,30 @@ Return ONLY a valid JSON array with no extra text. Example format:
 Consider current fashion trends, color theory, and seasonal versatility. Mix different item types (bottoms, shoes, accessories).`;
 
   try {
-    console.log("🤖 Calling Gemini API with model:", MODEL);
-    const model = ai.getGenerativeModel({
-      model: MODEL,
-      generationConfig: { maxOutputTokens: 4096, temperature: 0.7 },
-    });
-    const result = await generateWithRetry(model, prompt);
+    // Walk the candidate list until one has quota. A 429/404 costs nothing
+    // against the free tier, since the request never ran.
+    let result: Awaited<ReturnType<typeof generateWithRetry>> | undefined;
+    let lastError: unknown;
+    for (const candidate of modelCandidates()) {
+      try {
+        console.log("🤖 Calling Gemini API with model:", candidate);
+        const model = ai.getGenerativeModel({
+          model: candidate,
+          generationConfig: { maxOutputTokens: 4096, temperature: 0.7 },
+        });
+        result = await generateWithRetry(model, prompt);
+        break;
+      } catch (error) {
+        lastError = error;
+        if (isRateLimited(error) || isModelUnavailable(error)) {
+          console.warn(`🤖 "${candidate}" unavailable on this key, trying next model…`);
+          continue;
+        }
+        throw error;
+      }
+    }
+    if (!result) throw lastError;
+
     const finishReason = result.response.candidates?.[0]?.finishReason;
     console.log("🤖 Gemini finish reason:", finishReason);
     
@@ -161,20 +206,26 @@ Consider current fashion trends, color theory, and seasonal versatility. Mix dif
       message.toLowerCase().includes("not supported");
 
     if (isQuota) {
-      // A 429 on the very first call usually means this project has no
-      // free-tier allocation for MODEL (limit: 0) rather than real overuse,
-      // so surface the API's own explanation instead of guessing.
+      // Every candidate model returned 429, so this is not a per-model quota
+      // gap. Either the daily free-tier allowance is spent, or the key's
+      // project has no free-tier access at all.
       console.warn(
-        `🤖 Gemini returned 429 for model "${MODEL}". Falling back to rule-based suggestions.`,
-        `\nIf the message below mentions a limit of 0, this model has no free-tier quota on your key's project —`,
-        `set VITE_GEMINI_MODEL to gemini-2.0-flash or gemini-2.5-flash.`,
+        `🤖 Every Gemini model returned 429 (tried: ${modelCandidates().join(", ")}).`,
+        `\nFalling back to rule-based suggestions.`,
+        `\nIf the message below shows a limit of 0, this API key's project has no free-tier access —`,
+        `create a fresh key at https://aistudio.google.com/apikey in a project without billing.`,
+        `\nOtherwise the daily allowance is spent and it resets on Pacific midnight.`,
         `\nAPI said: ${message}`
       );
       return null;
     }
 
-    if (isNotFound && MODEL !== "gemini-2.0-flash") {
-      console.warn("🤖 Gemini model not found. Consider setting VITE_GEMINI_MODEL to gemini-2.0-flash or gemini-2.5-flash-lite.");
+    if (isNotFound) {
+      console.warn(
+        `🤖 No usable Gemini model found (tried: ${modelCandidates().join(", ")}).`,
+        `\nThe model names may have been retired — check https://ai.google.dev/gemini-api/docs/models`,
+        `and set VITE_GEMINI_MODEL to a current one.`
+      );
       return null;
     }
 
