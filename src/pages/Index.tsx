@@ -6,7 +6,7 @@ import ColorSuggestionCard from "@/components/ColorSuggestionCard";
 import ShoppingLinks from "@/components/ShoppingLinks";
 import UserMenu from "@/components/UserMenu";
 import ThemeToggle from "@/components/ThemeToggle";
-import OutfitHistoryModal from "@/components/OutfitHistoryModal";
+import HistoryButton from "@/components/HistoryButton";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -121,7 +121,7 @@ export default function Index() {
           <div className="flex items-center gap-2 sm:gap-3">
             <GenderSelector value={gender} onChange={handleGenderChange} />
             <ThemeToggle />
-            <OutfitHistoryModal />
+            <HistoryButton />
             <UserMenu />
           </div>
         </div>
