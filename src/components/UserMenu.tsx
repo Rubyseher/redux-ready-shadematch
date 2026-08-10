@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, User, LogIn, BookmarkCheck } from "lucide-react";
+import { LogOut, User, LogIn } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export default function UserMenu() {
@@ -48,10 +48,6 @@ export default function UserMenu() {
         <DropdownMenuItem disabled className="gap-2 text-xs text-muted-foreground">
           <User className="h-3 w-3" />
           {user.email}
-        </DropdownMenuItem>
-        <DropdownMenuItem className="gap-2" onClick={() => navigate('/wardrobe')}>
-          <BookmarkCheck className="h-3 w-3" />
-          Your Wardrobe
         </DropdownMenuItem>
         <DropdownMenuItem
           className="gap-2"
