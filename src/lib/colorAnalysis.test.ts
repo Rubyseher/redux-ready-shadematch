@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { analyzePixels, buildOutfit, getColorCombinations, getShoppingLinks } from "./colorAnalysis";
+import { analyzePixels, getShoppingLinks } from "./colorAnalysis";
+import { bestOf, missingSlots, suggest, type Piece } from "./outfit";
 
 type RGB = [number, number, number];
 type Rect = [number, number, number, number];
@@ -45,20 +46,52 @@ describe("analyzePixels", () => {
   });
 });
 
-describe("matches and links", () => {
+const whiteShirt: Piece = { slot: "top", colorName: "White", colorHex: "#f5f5f5" };
+
+describe("outfit matching", () => {
+  it("offers three colours for every missing piece", () => {
+    const all = suggest("shirt", whiteShirt, "men");
+    expect(missingSlots("shirt")).toEqual(["bottom", "layer", "shoes"]);
+    for (const slot of missingSlots("shirt")) expect(all.filter((s) => s.slot === slot)).toHaveLength(3);
+    expect(suggest("jacket", { ...whiteShirt, slot: "layer" }, "men").some((s) => s.slot === "top")).toBe(true);
+  });
+
   it("never suggests a second bottom for trousers", () => {
+    const red: Piece = { slot: "bottom", colorName: "Red", colorHex: "#c8202f" };
     for (const gender of ["men", "women"] as const) {
-      const types = getColorCombinations("pants", "Red", gender).map((s) => s.itemType);
-      expect(types).not.toContain("Pants");
-      expect(types).not.toContain("Skirt");
+      expect(suggest("pants", red, gender).some((s) => s.slot === "bottom")).toBe(false);
     }
   });
 
+  it("does not put a white jacket over a white shirt", () => {
+    for (const gender of ["men", "women"] as const) {
+      const jackets = suggest("shirt", whiteShirt, gender).filter((s) => s.slot === "layer");
+      expect(jackets.map((j) => j.colorName).filter((n) => /white|cream/i.test(n))).toEqual([]);
+    }
+  });
+
+  it("picks shoes that tie in with the chosen jacket", () => {
+    const jacket: Piece = { slot: "layer", colorName: "Brown", colorHex: "#7a4a2b" };
+    const shoes = [
+      { slot: "shoes", colorName: "Black", colorHex: "#1a1a1a" },
+      { slot: "shoes", colorName: "Brown", colorHex: "#7a4a2b" },
+    ] as Piece[];
+    expect(bestOf(shoes, [whiteShirt, jacket])?.colorName).toBe("Brown");
+  });
+
+  it("changes the colours near the face with the undertone", () => {
+    const jeans: Piece = { slot: "bottom", colorName: "Black", colorHex: "#1a1a1a" };
+    const names = (undertone: "warm" | "cool") =>
+      suggest("pants", jeans, "women", { skin: "", undertone, shape: "" }).filter((s) => s.slot === "top").map((s) => s.colorName);
+    expect(names("warm")).not.toEqual(names("cool"));
+  });
+});
+
+describe("shopping links", () => {
   it("searches Pinterest for the whole outfit and shops for the tapped piece", () => {
-    const all = getColorCombinations("shirt", "Red", "men");
-    const links = getShoppingLinks(all[0].colorName, all[0].itemType, "men", buildOutfit("Red Shirt", all[0], all));
+    const links = getShoppingLinks("Navy", "Pants", "men", ["Red Shirt", "Navy Pants", "White Shoes"]);
     const query = (i: number) => decodeURIComponent(links[i].url.split("=")[1]);
-    expect(query(0)).toBe("Red Shirt Dark Blue Denim Pants White Sneakers Shoes outfit men");
-    expect(query(1)).toBe("Dark Blue Denim Pants for men");
+    expect(query(0)).toBe("Red Shirt Navy Pants White Shoes outfit men");
+    expect(query(1)).toBe("Navy Pants for men");
   });
 });

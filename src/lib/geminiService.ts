@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import type { ClothType, ColorSuggestion } from "./colorAnalysis";
+import { CLOTH_LABELS, COLOR_CHOICES, type ClothType } from "./colorAnalysis";
+import { missingSlots, SLOT_LABELS, type Suggestion } from "./outfit";
 
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 const MODEL =
@@ -8,7 +9,7 @@ const MODEL =
   "gemini-3.1-flash-lite";
 
 let genAI: GoogleGenerativeAI | null = null;
-const suggestionCache = new Map<string, ColorSuggestion[]>();
+const suggestionCache = new Map<string, Suggestion[]>();
 let lastRequestAt = 0;
 const MIN_REQUEST_GAP_MS = 3000; // basic throttling to avoid hitting RPM hard limits
 
@@ -23,10 +24,11 @@ function isValidHexColor(value: unknown): value is string {
   );
 }
 
-function isValidSuggestion(suggestion: unknown): suggestion is ColorSuggestion {
+function isValidSuggestion(suggestion: unknown): suggestion is Suggestion {
   return (
     typeof suggestion === "object" &&
     suggestion !== null &&
+    ["top", "bottom", "layer", "shoes"].includes((suggestion as any).slot) &&
     isSafeString((suggestion as any).itemType) &&
     isSafeString((suggestion as any).colorName) &&
     isValidHexColor((suggestion as any).colorHex)
@@ -89,7 +91,7 @@ export async function getAIColorSuggestions(
   clothType: ClothType,
   detectedColor: string,
   gender: "men" | "women"
-): Promise<ColorSuggestion[] | null> {
+): Promise<Suggestion[] | null> {
   const ai = getGenAI();
   if (!ai) return null; // fallback to rule-based
 
@@ -99,24 +101,18 @@ export async function getAIColorSuggestions(
   if (cached) return cached;
 
   // Basic throttle to respect RPM limits
-  const now = Date.now();
-  if (now - lastRequestAt < MIN_REQUEST_GAP_MS) {
-    console.warn("🤖 Throttling Gemini call to avoid rate limits");
-    return null;
-  }
-  lastRequestAt = now;
+  const wait = lastRequestAt + MIN_REQUEST_GAP_MS - Date.now();
+  lastRequestAt = Date.now() + Math.max(0, wait);
+  if (wait > 0) await new Promise((res) => setTimeout(res, wait));
 
-  const prompt = `You are a fashion color coordination expert. A user has a ${gender}'s ${clothType} in ${detectedColor} color.
+  const slots = missingSlots(clothType);
+  const prompt = `You are a fashion color coordination expert. A user has a ${gender}'s ${clothType} in ${detectedColor}.
 
-Suggest exactly 6 complementary clothing items they should pair with it. For each suggestion, provide:
-- itemType: the type of clothing/accessory (e.g., "Pants", "Shoes", "Skirt", "Belt", "Watch", "Bag")  
-- colorName: a descriptive color name (e.g., "Navy Blue", "Blush Pink", "Charcoal Gray")
-- colorHex: the exact hex color code
+Complete the outfit. For each of these pieces, suggest exactly 3 colours: ${slots.map((s) => `"${s}" (${SLOT_LABELS[s]})`).join(", ")}.
+Use colour theory. A jacket must contrast with the shirt under it, and the shoes should tie in with the jacket or bottoms.
 
-Return ONLY a valid JSON array with no extra text. Example format:
-[{"itemType":"Pants","colorName":"Navy Blue","colorHex":"#1B2A4A"},{"itemType":"Shoes","colorName":"White Sneakers","colorHex":"#F5F5F5"}]
-
-Consider current fashion trends, color theory, and seasonal versatility. Mix different item types that go with a ${clothType}. Never suggest another ${clothType}, and never suggest a second bottom if the user already has pants, a skirt or a dress.`;
+Return ONLY a JSON array, no extra text. Each element has slot (one of ${slots.join(", ")}), itemType (for example "Shirt", "Pants", "Skirt", "Jacket", "Shoes"), colorName and colorHex. Example:
+[{"slot":"shoes","itemType":"Shoes","colorName":"White","colorHex":"#F5F5F5"}]`;
 
   try {
     // Walk the candidate list until one has quota. A 429/404 costs nothing
@@ -180,17 +176,19 @@ Consider current fashion trends, color theory, and seasonal versatility. Mix dif
     }
 
     const validSuggestions = parsed.filter(isValidSuggestion).map((suggestion) => ({
+      slot: suggestion.slot,
       itemType: suggestion.itemType.trim(),
       colorName: suggestion.colorName.trim(),
       colorHex: suggestion.colorHex.trim(),
     }));
+    const finalSuggestions = slots.flatMap((slot) => validSuggestions.filter((v) => v.slot === slot).slice(0, 3));
 
-    if (validSuggestions.length === 0) {
+    // An answer that skips a piece is not usable; the built-in rules take over.
+    if (slots.some((slot) => !finalSuggestions.some((v) => v.slot === slot))) {
       console.error("🤖 Suggestions failed validation");
       return null;
     }
 
-    const finalSuggestions = validSuggestions.slice(0, 6);
     suggestionCache.set(cacheKey, finalSuggestions);
     console.log("✅ AI suggestions ready!");
     return finalSuggestions;
@@ -236,4 +234,48 @@ Consider current fashion trends, color theory, and seasonal versatility. Mix dif
 
 export function isGeminiConfigured(): boolean {
   return !!API_KEY && API_KEY !== "your_gemini_api_key_here";
+}
+
+export interface PhotoReading {
+  clothType: ClothType;
+  colorName: string;
+  colorHex: string;
+}
+
+/** Asks Gemini what the photo shows. Call only after the user has agreed to send it. */
+export async function readPhoto(img: HTMLImageElement): Promise<PhotoReading | null> {
+  const ai = getGenAI();
+  if (!ai) return null;
+
+  const scale = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const data = canvas.toDataURL("image/jpeg", 0.8).split(",")[1];
+
+  const types = Object.keys(CLOTH_LABELS);
+  const names = COLOR_CHOICES.map((c) => c.name);
+  const prompt = `Identify the main piece of clothing in this photo. Ignore the background and any person.
+Return ONLY JSON: {"clothType": one of ${JSON.stringify(types)}, "colorName": one of ${JSON.stringify(names)}, "colorHex": "#rrggbb" of the garment}.
+If there is no clothing in the photo, return {"clothType": null}.`;
+
+  for (const candidate of modelCandidates()) {
+    try {
+      const model = ai.getGenerativeModel({ model: candidate, generationConfig: { temperature: 0 } });
+      const result = await model.generateContent([prompt, { inlineData: { mimeType: "image/jpeg", data } }]);
+      const json = result.response.text().match(/\{[\s\S]*\}/);
+      const parsed = json ? JSON.parse(json[0]) : null;
+      if (!parsed || !types.includes(parsed.clothType) || !names.includes(parsed.colorName)) return null;
+      const colorHex = isValidHexColor(parsed.colorHex)
+        ? parsed.colorHex
+        : COLOR_CHOICES.find((c) => c.name === parsed.colorName)!.hex;
+      return { clothType: parsed.clothType, colorName: parsed.colorName, colorHex };
+    } catch (error) {
+      if (isRateLimited(error) || isModelUnavailable(error)) continue;
+      console.warn("🤖 Photo reading failed:", error);
+      return null;
+    }
+  }
+  return null;
 }

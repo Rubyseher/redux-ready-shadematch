@@ -1,8 +1,10 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import ImageDropZone from "@/components/ImageDropZone";
 import GenderSelector from "@/components/GenderSelector";
 import DetectionResult from "@/components/DetectionResult";
-import ColorSuggestionCard from "@/components/ColorSuggestionCard";
+import OutfitBoard from "@/components/OutfitBoard";
+import StyleProfilePanel from "@/components/StyleProfilePanel";
+import ClosetPanel, { type ClosetItem } from "@/components/ClosetPanel";
 import ShoppingLinks from "@/components/ShoppingLinks";
 import UserMenu from "@/components/UserMenu";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -11,13 +13,12 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   analyzeImage,
-  buildOutfit,
-  getColorCombinations,
   CLOTH_LABELS,
   type ClothType,
-  type ColorSuggestion,
 } from "@/lib/colorAnalysis";
-import { getAIColorSuggestions, isGeminiConfigured } from "@/lib/geminiService";
+import { getAIColorSuggestions, isGeminiConfigured, readPhoto } from "@/lib/geminiService";
+import { bestOf, slotOf, suggest, EMPTY_PROFILE, type Piece, type Slot, type StyleProfile, type Suggestion } from "@/lib/outfit";
+import { useLocalState } from "@/lib/localStore";
 import { saveOutfit } from "@/lib/firebase";
 import { createThumbnail } from "@/lib/imageUtils";
 import { APP_NAME, APP_DESCRIPTION, APP_EMAIL, APP_GITHUB } from "@/lib/config";
@@ -33,68 +34,138 @@ export default function Index() {
   const [gender, setGender] = useState<"men" | "women">("men");
   const [clothType, setClothType] = useState<ClothType | null>(null);
   const [detectedColor, setDetectedColor] = useState<{ name: string; hex: string } | null>(null);
-  const [suggestions, setSuggestions] = useState<ColorSuggestion[]>([]);
-  const [selectedSuggestion, setSelectedSuggestion] = useState<ColorSuggestion | null>(null);
+  const [aiSuggestions, setAiSuggestions] = useState<Suggestion[] | null>(null);
+  const [picks, setPicks] = useState<Partial<Record<Slot, Suggestion>>>({});
+  const [selectedSuggestion, setSelectedSuggestion] = useState<Suggestion | null>(null);
   const [isAiLoading, setIsAiLoading] = useState(false);
-  const [usedAi, setUsedAi] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [thumbnail, setThumbnail] = useState<string | null>(null);
+  const [profile, setProfile] = useLocalState<StyleProfile>("style-profile", EMPTY_PROFILE);
+  const [closet, setCloset] = useLocalState<ClosetItem[]>("my-closet", []);
+  const [hidden, setHidden] = useLocalState<Slot[]>("hidden-pieces", []);
+  const [aiPhoto, setAiPhoto] = useLocalState<"ask" | "yes" | "no">("ai-photo", "ask");
+  const photo = useRef<HTMLImageElement | null>(null);
+  /** Lets a slow answer for an earlier photo or choice be ignored. */
+  const request = useRef(0);
 
-  const fetchAISuggestions = useCallback(
-    async (type: ClothType, colorName: string, g: "men" | "women") => {
-      if (!isGeminiConfigured()) return getColorCombinations(type, colorName, g);
+  const base: Piece | null = useMemo(
+    () => (clothType && detectedColor
+      ? { slot: slotOf(clothType), colorName: detectedColor.name, colorHex: detectedColor.hex }
+      : null),
+    [clothType, detectedColor]
+  );
+
+  // Built-in rules answer at once; the AI answer replaces them when it arrives.
+  // The AI is not told the style profile, so a set profile keeps the rules.
+  const usedAi = aiSuggestions !== null && !profile.skin && !profile.undertone;
+  const suggestions = useMemo(() => {
+    if (!clothType || !base) return [];
+    return usedAi ? aiSuggestions! : suggest(clothType, base, gender, profile);
+  }, [clothType, base, gender, profile, usedAi, aiSuggestions]);
+
+  const show = useCallback(
+    async (type: ClothType, color: { name: string; hex: string }, g: "men" | "women") => {
+      const id = ++request.current;
+      setClothType(type);
+      setDetectedColor(color);
+      setAiSuggestions(null);
+      setPicks({});
+      setSelectedSuggestion(null);
+      if (!isGeminiConfigured()) return;
       setIsAiLoading(true);
-      try {
-        const aiSuggestions = await getAIColorSuggestions(type, colorName, g);
-        if (aiSuggestions) { setUsedAi(true); toast.success("AI-powered suggestions ready!", { duration: 2000 }); return aiSuggestions; }
-      } catch {
-        console.error("AI suggestion failed, using fallback");
-      } finally {
-        setIsAiLoading(false);
-      }
-      setUsedAi(false);
-      return getColorCombinations(type, colorName, g);
+      const answer = await getAIColorSuggestions(type, color.name, g).catch(() => null);
+      if (id !== request.current) return;
+      setAiSuggestions(answer);
+      setIsAiLoading(false);
     },
     []
   );
 
+  const readWithAi = useCallback(
+    async (img: HTMLImageElement, g: "men" | "women") => {
+      const id = ++request.current;
+      setIsAiLoading(true);
+      const reading = await readPhoto(img);
+      if (id !== request.current) return;
+      setIsAiLoading(false);
+      if (reading) await show(reading.clothType, { name: reading.colorName, hex: reading.colorHex }, g);
+      else toast.info("AI couldn't read this photo, so this is our own guess.");
+    },
+    [show]
+  );
+
   const handleImageLoad = useCallback(
     async (img: HTMLImageElement) => {
-      const color = analyzeImage(img);
-      const type = color.clothType;
-      setClothType(type);
-      setDetectedColor({ name: color.name, hex: color.hex });
-      setSelectedSuggestion(null);
+      photo.current = img;
       setThumbnail(createThumbnail(img));
-      const combos = await fetchAISuggestions(type, color.name, gender);
-      setSuggestions(combos);
+      const guess = analyzeImage(img);
+      const color = { name: guess.name, hex: guess.hex };
+      if (aiPhoto === "yes" && isGeminiConfigured()) {
+        setClothType(null);
+        setDetectedColor(null);
+        const id = ++request.current;
+        setIsAiLoading(true);
+        const reading = await readPhoto(img);
+        if (id !== request.current) return;
+        if (reading) return show(reading.clothType, { name: reading.colorName, hex: reading.colorHex }, gender);
+      }
+      await show(guess.clothType, color, gender);
     },
-    [gender, fetchAISuggestions]
+    [aiPhoto, gender, show]
   );
 
   const handleGenderChange = useCallback(
-    async (g: "men" | "women") => {
+    (g: "men" | "women") => {
       setGender(g);
-      if (clothType && detectedColor) {
-        setSelectedSuggestion(null);
-        const combos = await fetchAISuggestions(clothType, detectedColor.name, g);
-        setSuggestions(combos);
-      }
+      if (clothType && detectedColor) show(clothType, detectedColor, g);
     },
-    [clothType, detectedColor, fetchAISuggestions]
+    [clothType, detectedColor, show]
   );
 
-  /** The user's correction of the guessed colour or clothing type. */
-  const handleCorrection = useCallback(
-    async (type: ClothType, color: { name: string; hex: string }) => {
-      setClothType(type);
-      setDetectedColor(color);
-      setSelectedSuggestion(null);
-      const combos = await fetchAISuggestions(type, color.name, gender);
-      setSuggestions(combos);
-    },
-    [gender, fetchAISuggestions]
-  );
+  const allowAiPhoto = (allow: boolean) => {
+    setAiPhoto(allow ? "yes" : "no");
+    if (allow && photo.current) readWithAi(photo.current, gender);
+  };
+
+  const handlePick = (item: Suggestion, shop: boolean) => {
+    setPicks((current) => ({ ...current, [item.slot]: item }));
+    setSelectedSuggestion(shop ? item : null);
+  };
+
+  const addToCloset = () => {
+    if (!clothType || !detectedColor) return;
+    const item: ClosetItem = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      clothType,
+      colorName: detectedColor.name,
+      colorHex: detectedColor.hex,
+      thumbnail: thumbnail ?? undefined,
+    };
+    if (setCloset([item, ...closet])) toast.success("Added to your closet");
+    else toast.error("Your browser's storage is full. Remove something from your closet first.");
+  };
+
+  /** What the preview wears: the user's picks, then the best fit for the rest. */
+  const outfit = useMemo(() => {
+    const worn: Partial<Record<Slot, Piece>> = {};
+    if (!base) return worn;
+    worn[base.slot] = base;
+    Object.assign(worn, picks);
+    for (const slot of ["bottom", "top", "layer", "shoes"] as Slot[]) {
+      if (worn[slot] || hidden.includes(slot)) continue;
+      const best = bestOf(suggestions.filter((s) => s.slot === slot), Object.values(worn), profile);
+      if (best) worn[slot] = best;
+    }
+    return worn;
+  }, [base, picks, hidden, suggestions, profile]);
+
+  const outfitNames = useMemo(() => {
+    if (!base || !clothType) return undefined;
+    const others = Object.values(outfit)
+      .filter((p) => p !== base)
+      .map((p) => `${p.colorName} ${(p as Suggestion).itemType}`);
+    return [`${base.colorName} ${CLOTH_LABELS[clothType]}`, ...others];
+  }, [base, clothType, outfit]);
 
   const handleSaveOutfit = useCallback(async () => {
     if (!user || !clothType || !detectedColor || suggestions.length === 0) return;
@@ -161,7 +232,32 @@ export default function Index() {
           <ErrorBoundary fallbackTitle="Image upload failed">
             <ImageDropZone onImageLoad={handleImageLoad} />
           </ErrorBoundary>
+          {isGeminiConfigured() && aiPhoto === "yes" && (
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              AI photo reading is on: your photo goes to Google, which may review it and use it to improve its products.{" "}
+              <button onClick={() => allowAiPhoto(false)} className="font-semibold text-primary underline">Turn off</button>
+            </p>
+          )}
+          {isGeminiConfigured() && aiPhoto === "no" && (
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              AI photo reading is off.{" "}
+              <button onClick={() => setAiPhoto("ask")} className="font-semibold text-primary underline">Change</button>
+            </p>
+          )}
         </section>
+
+        {isGeminiConfigured() && aiPhoto === "ask" && base && (
+          <section className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
+            <p className="text-sm font-semibold text-foreground">Want a more accurate reading from AI?</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Your photo would be sent to Google's Gemini. Google may review it and use it to improve its products, so leave faces and personal details out.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button onClick={() => allowAiPhoto(true)} className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">Use AI</button>
+              <button onClick={() => allowAiPhoto(false)} className="rounded-lg border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground">No thanks</button>
+            </div>
+          </section>
+        )}
 
         {/* Detection Result */}
         {clothType && detectedColor && (
@@ -171,9 +267,15 @@ export default function Index() {
                 clothType={clothType}
                 colorName={detectedColor.name}
                 colorHex={detectedColor.hex}
-                onTypeChange={(type) => handleCorrection(type, detectedColor)}
-                onColorChange={(color) => handleCorrection(clothType, color)}
+                onTypeChange={(type) => show(type, detectedColor, gender)}
+                onColorChange={(color) => show(clothType, color, gender)}
               />
+              <button
+                onClick={addToCloset}
+                className="mt-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10"
+              >
+                + Add to my closet
+              </button>
             </ErrorBoundary>
           </section>
         )}
@@ -189,13 +291,11 @@ export default function Index() {
         )}
 
         {/* Color Suggestions */}
-        {suggestions.length > 0 && !isAiLoading && (
+        {base && clothType && suggestions.length > 0 && (
           <section className="animate-in fade-in slide-in-from-bottom-4 duration-500 delay-100">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-sans text-base font-bold text-foreground sm:text-lg">
-                  Suggested Color Combinations
-                </h2>
+                <h2 className="font-sans text-base font-bold text-foreground sm:text-lg">Complete the outfit</h2>
                 {usedAi ? (
                   <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
                     <Brain className="h-3 w-3" /> AI Powered
@@ -220,22 +320,20 @@ export default function Index() {
               )}
             </div>
 
-            <p className="mb-3 text-sm text-muted-foreground">Tap a match to see where to shop it.</p>
-
             <ErrorBoundary fallbackTitle="Could not render suggestions">
-              <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-                {suggestions.map((s, i) => (
-                  <ColorSuggestionCard
-                    key={`${s.colorName}-${s.itemType}-${i}`}
-                    suggestion={s}
-                    onClick={setSelectedSuggestion}
-                    isSelected={
-                      selectedSuggestion?.colorName === s.colorName &&
-                      selectedSuggestion?.itemType === s.itemType
-                    }
-                  />
-                ))}
-              </div>
+              <OutfitBoard
+                clothType={clothType}
+                gender={gender}
+                base={base}
+                suggestions={suggestions}
+                picks={picks}
+                outfit={outfit}
+                closet={closet}
+                hidden={hidden}
+                profile={profile}
+                onHiddenChange={setHidden}
+                onPick={handlePick}
+              />
             </ErrorBoundary>
           </section>
         )}
@@ -247,11 +345,7 @@ export default function Index() {
               <ShoppingLinks
                 suggestion={selectedSuggestion}
                 gender={gender}
-                outfit={
-                  detectedColor && clothType
-                    ? buildOutfit(`${detectedColor.name} ${CLOTH_LABELS[clothType]}`, selectedSuggestion, suggestions)
-                    : undefined
-                }
+                outfit={outfitNames}
               />
             </ErrorBoundary>
           </section>
@@ -275,6 +369,11 @@ export default function Index() {
             </div>
           </section>
         )}
+
+        <section className="space-y-3">
+          <StyleProfilePanel profile={profile} onChange={setProfile} />
+          <ClosetPanel items={closet} onRemove={(id) => setCloset(closet.filter((c) => c.id !== id))} />
+        </section>
 
       </main>
 
