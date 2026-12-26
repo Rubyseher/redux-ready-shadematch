@@ -12,7 +12,7 @@ ShadeMatch is primarily a **client-side application** — there is no traditiona
 
 1. **React SPA (Frontend)** — Handles all UI rendering, image processing, and color analysis directly in the browser using HTML5 Canvas APIs.
 2. **Firebase (Authentication Backend)** — Provides authentication services (email/password, Google OAuth). The frontend communicates with Firebase via the Firebase SDK over HTTPS.
-3. **Google Gemini API (AI Backend)** — When configured, the frontend calls the Gemini API directly using the `@google/generative-ai` SDK to generate AI-powered outfit color suggestions. This is a client-side API call.
+3. **Google Gemini API (AI Backend)** — When configured, the frontend calls Gemini through Firebase AI Logic (`firebase/ai`), protected by App Check. No Gemini API key is shipped to the browser.
 4. **No REST API / No Express Server** — Color analysis, cloth type detection, and rule-based suggestions all run entirely in the browser. There is no custom backend server.
 
 ```
@@ -201,9 +201,9 @@ We use **two different approaches** depending on the service:
    signInWithPopup(auth, googleProvider);
    ```
 
-2. **Google Gemini AI** (for outfit suggestions) — Via the `@google/generative-ai` SDK:
+2. **Google Gemini AI** (for outfit suggestions) — Via Firebase AI Logic (`firebase/ai`):
    ```typescript
-   const model = ai.getGenerativeModel({ model: "gemini-2.0-flash" });
+   const model = getGenerativeModel(ai, { model: "gemini-3.1-flash-lite" });
    const result = await model.generateContent(prompt);
    ```
 
@@ -380,7 +380,7 @@ Yes, and here's how they were handled:
 1. Clone the repo
 2. Copy `.env.example` to `.env` and fill in your keys:
    - `VITE_FIREBASE_*` — Get from Firebase Console
-   - `VITE_GEMINI_API_KEY` — Get from [Google AI Studio](https://aistudio.google.com/apikey) (free)
+   - `VITE_RECAPTCHA_SITE_KEY` — reCAPTCHA Enterprise site key for App Check; also turn on AI Logic in the Firebase Console. Never add a Gemini API key to this app.
    - `VITE_APP_NAME` — Your app name (default: ShadeMatch)
 3. `npm install`
 4. `npm run dev`

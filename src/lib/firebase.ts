@@ -1,4 +1,5 @@
 import { initializeApp, type FirebaseApp } from "firebase/app";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import {
   getAuth,
   GoogleAuthProvider,
@@ -41,8 +42,23 @@ let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
 
+// A reCAPTCHA Enterprise site key. It is public by design, not a secret.
+const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY?.trim();
+
+/** Set only when AI calls can be protected by App Check. */
+let aiApp: FirebaseApp | null = null;
+
 if (isConfigured) {
   app = initializeApp(firebaseConfig);
+  // AI calls go through Firebase AI Logic, so no Gemini key is shipped to the
+  // browser. App Check makes sure the calls come from this site.
+  if (recaptchaSiteKey && typeof window !== "undefined") {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(recaptchaSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+    aiApp = app;
+  }
   auth = getAuth(app);
   db = getFirestore(app);
   if (auth) {
@@ -144,4 +160,4 @@ export const deleteOutfit = async (outfitId: string) => {
   return deleteDoc(doc(db, "outfits", outfitId));
 };
 
-export { auth, db, isConfigured, onAuthStateChanged, type User };
+export { auth, db, aiApp, isConfigured, onAuthStateChanged, type User };

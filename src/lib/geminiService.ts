@@ -1,14 +1,14 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { getAI, getGenerativeModel, GoogleAIBackend, type AI, type GenerativeModel } from "firebase/ai";
+import { aiApp } from "./firebase";
 import { CLOTH_LABELS, COLOR_CHOICES, type ClothType } from "./colorAnalysis";
 import { missingSlots, SLOT_LABELS, type Suggestion } from "./outfit";
 
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 const MODEL =
   import.meta.env.VITE_GEMINI_MODEL?.trim() ||
   // Cost-efficient default. The 2.0 models were shut down on 1 June 2026.
   "gemini-3.1-flash-lite";
 
-let genAI: GoogleGenerativeAI | null = null;
+let ai: AI | null = null;
 const suggestionCache = new Map<string, Suggestion[]>();
 let lastRequestAt = 0;
 const MIN_REQUEST_GAP_MS = 3000; // basic throttling to avoid hitting RPM hard limits
@@ -35,10 +35,10 @@ function isValidSuggestion(suggestion: unknown): suggestion is Suggestion {
   );
 }
 
-function getGenAI(): GoogleGenerativeAI | null {
-  if (!API_KEY || API_KEY === "your_gemini_api_key_here") return null;
-  if (!genAI) genAI = new GoogleGenerativeAI(API_KEY);
-  return genAI;
+function getGenAI(): AI | null {
+  if (!aiApp) return null;
+  if (!ai) ai = getAI(aiApp, { backend: new GoogleAIBackend() });
+  return ai;
 }
 
 /** Models tried in order when the configured one has no quota on this key's
@@ -51,7 +51,7 @@ const modelCandidates = () => [MODEL, ...FALLBACK_MODELS.filter((m) => m !== MOD
 /** Note: "rate" alone would match "generateContent" in the error URL, marking
  *  every failure retryable. Match the phrases that actually denote throttling. */
 function isRateLimited(error: any) {
-  const status = error?.status ?? error?.cause?.status;
+  const status = error?.status ?? error?.customErrorData?.status ?? error?.cause?.status;
   const message = error?.message?.toLowerCase?.() || "";
   return (
     status === 429 ||
@@ -63,12 +63,12 @@ function isRateLimited(error: any) {
 }
 
 function isModelUnavailable(error: any) {
-  const status = error?.status ?? error?.cause?.status;
+  const status = error?.status ?? error?.customErrorData?.status ?? error?.cause?.status;
   const message = error?.message?.toLowerCase?.() || "";
   return status === 404 || message.includes("not found") || message.includes("not supported");
 }
 
-async function generateWithRetry(model: ReturnType<GoogleGenerativeAI["getGenerativeModel"]>, prompt: string) {
+async function generateWithRetry(model: GenerativeModel, prompt: string) {
   const maxRetries = 2;
   let lastError: unknown;
   for (let i = 0; i <= maxRetries; i++) {
@@ -92,8 +92,8 @@ export async function getAIColorSuggestions(
   detectedColor: string,
   gender: "men" | "women"
 ): Promise<Suggestion[] | null> {
-  const ai = getGenAI();
-  if (!ai) return null; // fallback to rule-based
+  const genAI = getGenAI();
+  if (!genAI) return null; // fallback to rule-based
 
   // Cache key to avoid duplicate calls for the same input in one session
   const cacheKey = `${clothType}-${detectedColor}-${gender}`;
@@ -122,7 +122,7 @@ Return ONLY a JSON array, no extra text. Each element has slot (one of ${slots.j
     for (const candidate of modelCandidates()) {
       try {
         console.log("🤖 Calling Gemini API with model:", candidate);
-        const model = ai.getGenerativeModel({
+        const model = getGenerativeModel(genAI, {
           model: candidate,
           generationConfig: { maxOutputTokens: 4096, temperature: 0.7 },
         });
@@ -209,11 +209,10 @@ Return ONLY a JSON array, no extra text. Each element has slot (one of ${slots.j
       // project has no free-tier access at all.
       console.warn(
         `🤖 Every Gemini model returned 429 (tried: ${modelCandidates().join(", ")}).`,
-        `\nFalling back to rule-based suggestions.`,
-        `\nIf the message below shows a limit of 0, this API key's project has no free-tier access —`,
-        `create a fresh key at https://aistudio.google.com/apikey in a project without billing.`,
-        `\nOtherwise the daily allowance is spent and it resets on Pacific midnight.`,
-        `\nAPI said: ${message}`
+        `
+Falling back to rule-based suggestions.`,
+        `
+API said: ${message}`
       );
       return null;
     }
@@ -233,7 +232,7 @@ Return ONLY a JSON array, no extra text. Each element has slot (one of ${slots.j
 }
 
 export function isGeminiConfigured(): boolean {
-  return !!API_KEY && API_KEY !== "your_gemini_api_key_here";
+  return !!aiApp;
 }
 
 export interface PhotoReading {
@@ -244,8 +243,8 @@ export interface PhotoReading {
 
 /** Asks Gemini what the photo shows. Call only after the user has agreed to send it. */
 export async function readPhoto(img: HTMLImageElement): Promise<PhotoReading | null> {
-  const ai = getGenAI();
-  if (!ai) return null;
+  const genAI = getGenAI();
+  if (!genAI) return null;
 
   const scale = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight));
   const canvas = document.createElement("canvas");
@@ -262,7 +261,7 @@ If there is no clothing in the photo, return {"clothType": null}.`;
 
   for (const candidate of modelCandidates()) {
     try {
-      const model = ai.getGenerativeModel({ model: candidate, generationConfig: { temperature: 0 } });
+      const model = getGenerativeModel(genAI, { model: candidate, generationConfig: { temperature: 0 } });
       const result = await model.generateContent([prompt, { inlineData: { mimeType: "image/jpeg", data } }]);
       const json = result.response.text().match(/\{[\s\S]*\}/);
       const parsed = json ? JSON.parse(json[0]) : null;
