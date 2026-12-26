@@ -6,7 +6,7 @@ interface Props {
 }
 
 const FIELDS: { key: keyof StyleProfile; label: string; options: [string, string][] }[] = [
-  { key: "skin", label: "Skin tone", options: [["", "Not set"], ["fair", "Fair"], ["medium", "Medium"], ["deep", "Deep"]] },
+  { key: "skin", label: "Skin tone", options: [["", "Not set"], ["light", "Light"], ["medium", "Medium"], ["deep", "Deep"]] },
   { key: "undertone", label: "Undertone", options: [["", "Not sure"], ["warm", "Warm"], ["cool", "Cool"]] },
   {
     key: "shape",

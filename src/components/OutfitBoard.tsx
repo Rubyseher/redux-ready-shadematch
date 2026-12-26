@@ -53,7 +53,7 @@ export default function OutfitBoard({
 
       <div className="grid gap-5 lg:grid-cols-[180px_minmax(0,1fr)]">
         <div className="self-start rounded-2xl border border-border bg-card p-3 lg:sticky lg:top-32">
-          <Mannequin pieces={outfit} shape={shape} />
+          <Mannequin pieces={outfit} shape={shape} skin={profile.skin} />
           <p className="mt-2 text-center text-xs text-muted-foreground">Your outfit preview</p>
         </div>
 

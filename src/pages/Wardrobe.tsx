@@ -199,7 +199,7 @@ export default function Wardrobe() {
                 return (
                   <li key={look.key} className="flex gap-3 rounded-2xl border border-border bg-card p-3">
                     <div className="w-28 shrink-0">
-                      <Mannequin pieces={look.pieces} shape={look.shape} />
+                      <Mannequin pieces={look.pieces} shape={look.shape} skin={profile.skin} />
                     </div>
                     <ul className="min-w-0 flex-1 space-y-2">
                       {look.owned.map((item) => (

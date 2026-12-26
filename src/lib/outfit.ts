@@ -12,7 +12,7 @@ export const SLOT_LABELS: Record<Slot, string> = {
 };
 
 export interface StyleProfile {
-  skin: "" | "fair" | "medium" | "deep";
+  skin: "" | "light" | "medium" | "deep";
   undertone: "" | "warm" | "cool";
   shape: "" | "straight" | "pear" | "apple" | "hourglass" | "broad-shoulders";
 }
@@ -142,7 +142,7 @@ export function score(candidate: Piece, outfit: Piece[], profile: StyleProfile =
     if (profile.undertone === "cool") total += COOL.has(candidate.colorName) ? 2 : WARM.has(candidate.colorName) ? -0.8 : 0;
     if (profile.skin === "deep" && (c.l > 65 || c.s > 55)) total += 0.8;
     if (profile.skin === "medium" && c.s > 35 && c.l > 25 && c.l < 70) total += 0.6;
-    if (profile.skin === "fair" && c.l > 18 && c.l < 55) total += 0.8;
+    if (profile.skin === "light" && c.l > 18 && c.l < 55) total += 0.8;
   }
   return total;
 }
