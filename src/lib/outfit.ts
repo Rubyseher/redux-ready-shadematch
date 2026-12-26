@@ -19,7 +19,8 @@ export interface StyleProfile {
 
 export const EMPTY_PROFILE: StyleProfile = { skin: "", undertone: "", shape: "" };
 
-export function slotOf(type: ClothType): Slot {
+export function slotOf(type: ClothType | "shoes"): Slot {
+  if (type === "shoes") return "shoes";
   if (type === "pants" || type === "skirt") return "bottom";
   if (type === "jacket") return "layer";
   return "top";
@@ -146,19 +147,25 @@ export function score(candidate: Piece, outfit: Piece[], profile: StyleProfile =
   return total;
 }
 
+/** Every colour we offer for a slot, the best with what is worn first. */
+export function rankColours(slot: Slot, worn: Piece[], gender: Gender, profile: StyleProfile = EMPTY_PROFILE): Suggestion[] {
+  return WARDROBE[gender][slot]
+    .map(([colorName, itemType], index) => {
+      const item: Suggestion = { slot, colorName, itemType, colorHex: HEX[colorName] };
+      return { item, value: score(item, worn, profile) - index * 0.15 };
+    })
+    .sort((a, b) => b.value - a.value)
+    .map(({ item }) => item);
+}
+
 /** Three colours for each missing piece. */
 export function suggest(type: ClothType, base: Piece, gender: Gender, profile: StyleProfile = EMPTY_PROFILE): Suggestion[] {
   return missingSlots(type).flatMap((slot) => {
-    const itemTypeOverride = type === "saree" && slot === "top" ? "Blouse" : null;
-    const ranked = WARDROBE[gender][slot]
-      .map(([colorName, itemType], index) => {
-        const item: Suggestion = { slot, colorName, itemType: itemTypeOverride ?? itemType, colorHex: HEX[colorName] };
-        return { item, value: score(item, [base], profile) - index * 0.15 };
-      })
-      .sort((a, b) => b.value - a.value);
     const picked: Suggestion[] = [];
-    for (const { item } of ranked) {
-      if (picked.length < 3 && !picked.some((p) => family(p.colorName) === family(item.colorName))) picked.push(item);
+    for (const item of rankColours(slot, [base], gender, profile)) {
+      if (picked.length < 3 && !picked.some((p) => family(p.colorName) === family(item.colorName))) {
+        picked.push(type === "saree" && slot === "top" ? { ...item, itemType: "Blouse" } : item);
+      }
     }
     return picked;
   });

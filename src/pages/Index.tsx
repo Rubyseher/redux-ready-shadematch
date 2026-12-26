@@ -4,7 +4,8 @@ import GenderSelector from "@/components/GenderSelector";
 import DetectionResult from "@/components/DetectionResult";
 import OutfitBoard from "@/components/OutfitBoard";
 import StyleProfilePanel from "@/components/StyleProfilePanel";
-import ClosetPanel, { type ClosetItem } from "@/components/ClosetPanel";
+import ClosetPanel from "@/components/ClosetPanel";
+import { newId, type ClosetItem } from "@/lib/wardrobe";
 import ShoppingLinks from "@/components/ShoppingLinks";
 import UserMenu from "@/components/UserMenu";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -23,7 +24,7 @@ import { saveOutfit } from "@/lib/firebase";
 import { createThumbnail } from "@/lib/imageUtils";
 import { APP_NAME, APP_DESCRIPTION, APP_EMAIL, APP_GITHUB } from "@/lib/config";
 import { Shirt, Lock, Brain, Cpu, Github, Mail, Heart, BookmarkCheck } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 const WHAT_IT_DOES = "Add one piece of clothing to get colours that go with it";
@@ -31,7 +32,7 @@ const WHAT_IT_DOES = "Add one piece of clothing to get colours that go with it";
 export default function Index() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [gender, setGender] = useState<"men" | "women">("men");
+  const [gender, setGender] = useLocalState<"men" | "women">("gender", "men");
   const [clothType, setClothType] = useState<ClothType | null>(null);
   const [detectedColor, setDetectedColor] = useState<{ name: string; hex: string } | null>(null);
   const [aiSuggestions, setAiSuggestions] = useState<Suggestion[] | null>(null);
@@ -119,7 +120,7 @@ export default function Index() {
       setGender(g);
       if (clothType && detectedColor) show(clothType, detectedColor, g);
     },
-    [clothType, detectedColor, show]
+    [clothType, detectedColor, show, setGender]
   );
 
   const allowAiPhoto = (allow: boolean) => {
@@ -135,7 +136,7 @@ export default function Index() {
   const addToCloset = () => {
     if (!clothType || !detectedColor) return;
     const item: ClosetItem = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      id: newId(),
       clothType,
       colorName: detectedColor.name,
       colorHex: detectedColor.hex,
@@ -245,6 +246,16 @@ export default function Index() {
             </p>
           )}
         </section>
+
+        <Link
+          to="/wardrobe"
+          className="block rounded-2xl border border-primary/30 bg-primary/5 p-4 transition-colors hover:bg-primary/10"
+        >
+          <span className="block text-sm font-semibold text-foreground">My wardrobe →</span>
+          <span className="mt-1 block text-xs text-muted-foreground">
+            Add your clothes once and get outfits from what you own, plus what's worth buying.
+          </span>
+        </Link>
 
         {isGeminiConfigured() && aiPhoto === "ask" && base && (
           <section className="rounded-2xl border border-primary/30 bg-primary/5 p-4">

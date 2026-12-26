@@ -1,13 +1,6 @@
-import { CLOTH_LABELS, type ClothType } from "@/lib/colorAnalysis";
+import { CLOSET_LABELS, type ClosetItem } from "@/lib/wardrobe";
 import { Trash2 } from "lucide-react";
-
-export interface ClosetItem {
-  id: string;
-  clothType: ClothType;
-  colorName: string;
-  colorHex: string;
-  thumbnail?: string;
-}
+import { Link } from "react-router-dom";
 
 export default function ClosetPanel({ items, onRemove }: { items: ClosetItem[]; onRemove: (id: string) => void }) {
   return (
@@ -28,11 +21,11 @@ export default function ClosetPanel({ items, onRemove }: { items: ClosetItem[]; 
               ) : (
                 <div className="mx-auto h-16 w-16 rounded-lg" style={{ backgroundColor: item.colorHex }} />
               )}
-              <p className="mt-1 truncate text-xs text-foreground">{item.colorName} {CLOTH_LABELS[item.clothType]}</p>
+              <p className="mt-1 truncate text-xs text-foreground">{item.colorName} {CLOSET_LABELS[item.clothType]}</p>
               <button
                 onClick={() => onRemove(item.id)}
                 className="mt-1 inline-flex items-center gap-1 text-[11px] text-destructive hover:underline"
-                aria-label={`Remove ${item.colorName} ${CLOTH_LABELS[item.clothType]}`}
+                aria-label={`Remove ${item.colorName} ${CLOSET_LABELS[item.clothType]}`}
               >
                 <Trash2 className="h-3 w-3" /> Remove
               </button>
@@ -41,6 +34,9 @@ export default function ClosetPanel({ items, onRemove }: { items: ClosetItem[]; 
         </ul>
       )}
       <p className="mt-3 text-xs text-muted-foreground">Saved in this browser only.</p>
+      <Link to="/wardrobe" className="mt-2 inline-block text-xs font-semibold text-primary underline">
+        Add many clothes and see outfits
+      </Link>
     </details>
   );
 }

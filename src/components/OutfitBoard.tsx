@@ -1,7 +1,7 @@
 import ColorSuggestionCard from "@/components/ColorSuggestionCard";
 import Mannequin from "@/components/Mannequin";
-import type { ClosetItem } from "@/components/ClosetPanel";
-import { CLOTH_LABELS, type ClothType } from "@/lib/colorAnalysis";
+import type { ClothType } from "@/lib/colorAnalysis";
+import { CLOSET_LABELS, type ClosetItem } from "@/lib/wardrobe";
 import {
   bestOf, fitTip, missingSlots, score, slotOf, SLOT_LABELS,
   type Gender, type Piece, type Slot, type StyleProfile, type Suggestion,
@@ -67,7 +67,7 @@ export default function OutfitBoard({
             const best = hasPicks && !picks[slot] ? bestOf(options, chosen, profile) : undefined;
             const owned = closet
               .filter((c) => slotOf(c.clothType) === slot)
-              .map((c) => ({ ...c, slot, itemType: CLOTH_LABELS[c.clothType] }))
+              .map((c) => ({ ...c, slot, itemType: CLOSET_LABELS[c.clothType] }))
               .map((c) => ({ item: c, value: score(c, chosen, profile) }))
               // Low contrast is still wearable; a hue clash or same-colour layering is not.
               .filter((c) => c.value >= -1.5)
