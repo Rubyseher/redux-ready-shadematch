@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { subscribeToOutfits, deleteOutfit, type OutfitRecord } from "@/lib/firebase";
 import ShoppingLinks from "@/components/ShoppingLinks";
+import { buildOutfit } from "@/lib/colorAnalysis";
 import ThemeToggle from "@/components/ThemeToggle";
 import UserMenu from "@/components/UserMenu";
 import { ArrowLeft, History, Trash2, Clock, ImageOff } from "lucide-react";
@@ -269,6 +270,11 @@ export default function HistoryPage() {
                     <ShoppingLinks
                       suggestion={selected.selectedItem ?? selected.suggestions[0]}
                       gender={selected.gender === "women" ? "women" : "men"}
+                      outfit={buildOutfit(
+                        `${selected.detectedColor} ${selected.clothType}`,
+                        selected.selectedItem ?? selected.suggestions[0],
+                        selected.suggestions
+                      )}
                     />
                   )}
 

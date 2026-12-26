@@ -10,19 +10,22 @@ import HistoryButton from "@/components/HistoryButton";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { useAuth } from "@/contexts/AuthContext";
 import {
-  extractDominantColor,
-  detectClothType,
+  analyzeImage,
+  buildOutfit,
   getColorCombinations,
+  CLOTH_LABELS,
   type ClothType,
   type ColorSuggestion,
 } from "@/lib/colorAnalysis";
 import { getAIColorSuggestions, isGeminiConfigured } from "@/lib/geminiService";
 import { saveOutfit } from "@/lib/firebase";
 import { createThumbnail } from "@/lib/imageUtils";
-import { APP_NAME, APP_TAGLINE, APP_DESCRIPTION, APP_EMAIL, APP_GITHUB } from "@/lib/config";
-import { Sparkles, Lock, Brain, Cpu, Github, Mail, Heart, BookmarkCheck } from "lucide-react";
+import { APP_NAME, APP_DESCRIPTION, APP_EMAIL, APP_GITHUB } from "@/lib/config";
+import { Shirt, Lock, Brain, Cpu, Github, Mail, Heart, BookmarkCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+
+const WHAT_IT_DOES = "Add one piece of clothing to get colours that go with it";
 
 export default function Index() {
   const { user } = useAuth();
@@ -57,8 +60,8 @@ export default function Index() {
 
   const handleImageLoad = useCallback(
     async (img: HTMLImageElement) => {
-      const color = extractDominantColor(img);
-      const type = detectClothType(img);
+      const color = analyzeImage(img);
+      const type = color.clothType;
       setClothType(type);
       setDetectedColor({ name: color.name, hex: color.hex });
       setSelectedSuggestion(null);
@@ -79,6 +82,18 @@ export default function Index() {
       }
     },
     [clothType, detectedColor, fetchAISuggestions]
+  );
+
+  /** The user's correction of the guessed colour or clothing type. */
+  const handleCorrection = useCallback(
+    async (type: ClothType, color: { name: string; hex: string }) => {
+      setClothType(type);
+      setDetectedColor(color);
+      setSelectedSuggestion(null);
+      const combos = await fetchAISuggestions(type, color.name, gender);
+      setSuggestions(combos);
+    },
+    [gender, fetchAISuggestions]
   );
 
   const handleSaveOutfit = useCallback(async () => {
@@ -108,14 +123,15 @@ export default function Index() {
     <div className="min-h-screen bg-background">
       {/* Header */}
       <header className="sticky top-0 z-50 border-b border-border/50 bg-card/80 backdrop-blur-lg">
+        <div className="h-1.5 bg-gradient-to-r from-primary via-accent to-success" />
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2 sm:gap-3">
             <div className="rounded-lg bg-primary/10 p-1.5 sm:rounded-xl sm:p-2">
-              <Sparkles className="h-5 w-5 text-primary sm:h-6 sm:w-6" />
+              <Shirt className="h-5 w-5 text-primary sm:h-6 sm:w-6" />
             </div>
             <div>
               <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">{APP_NAME}</h1>
-              <p className="hidden text-xs text-muted-foreground sm:block">{APP_TAGLINE}</p>
+              <p className="hidden text-xs text-muted-foreground sm:block">{WHAT_IT_DOES}</p>
             </div>
           </div>
           <div className="flex items-center gap-2 sm:gap-3">
@@ -125,6 +141,7 @@ export default function Index() {
             <UserMenu />
           </div>
         </div>
+        <p className="px-4 pb-2 text-xs text-muted-foreground sm:hidden">{WHAT_IT_DOES}</p>
       </header>
 
       {/* Main Content */}
@@ -132,6 +149,15 @@ export default function Index() {
 
         {/* Upload / Camera */}
         <section>
+          <div className="mb-4 text-center sm:mb-6">
+            <div className="mb-3 flex justify-center gap-1.5" aria-hidden="true">
+              {["#263580", "#1f8a8a", "#f2c230", "#ff7f5c", "#c8416f"].map((c) => (
+                <span key={c} className="h-3 w-8 rounded-full" style={{ backgroundColor: c }} />
+              ))}
+            </div>
+            <h2 className="text-2xl font-bold text-foreground sm:text-3xl">What are you wearing today?</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Show me one piece and we'll find what goes with it.</p>
+          </div>
           <ErrorBoundary fallbackTitle="Image upload failed">
             <ImageDropZone onImageLoad={handleImageLoad} />
           </ErrorBoundary>
@@ -145,6 +171,8 @@ export default function Index() {
                 clothType={clothType}
                 colorName={detectedColor.name}
                 colorHex={detectedColor.hex}
+                onTypeChange={(type) => handleCorrection(type, detectedColor)}
+                onColorChange={(color) => handleCorrection(clothType, color)}
               />
             </ErrorBoundary>
           </section>
@@ -192,6 +220,8 @@ export default function Index() {
               )}
             </div>
 
+            <p className="mb-3 text-sm text-muted-foreground">Tap a match to see where to shop it.</p>
+
             <ErrorBoundary fallbackTitle="Could not render suggestions">
               <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                 {suggestions.map((s, i) => (
@@ -217,6 +247,11 @@ export default function Index() {
               <ShoppingLinks
                 suggestion={selectedSuggestion}
                 gender={gender}
+                outfit={
+                  detectedColor && clothType
+                    ? buildOutfit(`${detectedColor.name} ${CLOTH_LABELS[clothType]}`, selectedSuggestion, suggestions)
+                    : undefined
+                }
               />
             </ErrorBoundary>
           </section>
@@ -250,7 +285,7 @@ export default function Index() {
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <div className="rounded-lg bg-primary/10 p-1.5">
-                  <Sparkles className="h-4 w-4 text-primary" />
+                  <Shirt className="h-4 w-4 text-primary" />
                 </div>
                 <span className="text-sm font-bold text-foreground">{APP_NAME}</span>
               </div>

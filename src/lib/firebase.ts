@@ -53,6 +53,8 @@ if (isConfigured) {
 }
 
 const googleProvider = new GoogleAuthProvider();
+// Always show the account chooser, so a wrong account can be swapped.
+googleProvider.setCustomParameters({ prompt: "select_account" });
 
 export const signInWithGoogle = () => {
   if (!auth) throw new Error("Firebase not configured");

@@ -4,8 +4,8 @@ import type { ClothType, ColorSuggestion } from "./colorAnalysis";
 const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 const MODEL =
   import.meta.env.VITE_GEMINI_MODEL?.trim() ||
-  // Default to cost-efficient model that is currently available on v1beta
-  "gemini-2.0-flash-lite";
+  // Cost-efficient default. The 2.0 models were shut down on 1 June 2026.
+  "gemini-3.1-flash-lite";
 
 let genAI: GoogleGenerativeAI | null = null;
 const suggestionCache = new Map<string, ColorSuggestion[]>();
@@ -42,7 +42,7 @@ function getGenAI(): GoogleGenerativeAI | null {
 /** Models tried in order when the configured one has no quota on this key's
  *  project. A 429 for one model says nothing about the others, since free-tier
  *  allocation is granted per model. */
-const FALLBACK_MODELS = ["gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.0-flash-lite"];
+const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash"];
 
 const modelCandidates = () => [MODEL, ...FALLBACK_MODELS.filter((m) => m !== MODEL)];
 
@@ -116,7 +116,7 @@ Suggest exactly 6 complementary clothing items they should pair with it. For eac
 Return ONLY a valid JSON array with no extra text. Example format:
 [{"itemType":"Pants","colorName":"Navy Blue","colorHex":"#1B2A4A"},{"itemType":"Shoes","colorName":"White Sneakers","colorHex":"#F5F5F5"}]
 
-Consider current fashion trends, color theory, and seasonal versatility. Mix different item types (bottoms, shoes, accessories).`;
+Consider current fashion trends, color theory, and seasonal versatility. Mix different item types that go with a ${clothType}. Never suggest another ${clothType}, and never suggest a second bottom if the user already has pants, a skirt or a dress.`;
 
   try {
     // Walk the candidate list until one has quota. A 429/404 costs nothing

@@ -1,61 +1,58 @@
-import type { ClothType } from "@/lib/colorAnalysis";
+import { CLOTH_LABELS, COLOR_CHOICES, type ClothType } from "@/lib/colorAnalysis";
 
 interface DetectionResultProps {
   clothType: ClothType;
   colorName: string;
   colorHex: string;
+  onTypeChange: (type: ClothType) => void;
+  onColorChange: (color: { name: string; hex: string }) => void;
 }
 
-const clothIcons: Record<ClothType, string> = {
-  shirt: "checkroom",
-  "t-shirt": "checkroom",
-  pants: "checkroom",
-  jacket: "checkroom",
-  dress: "checkroom",
-  skirt: "checkroom",
-  hoodie: "checkroom",
-  kurta: "checkroom",
-  saree: "checkroom",
-};
+const selectClass =
+  "mt-0.5 cursor-pointer rounded-lg border border-border bg-card px-2 py-1 text-base font-semibold text-foreground";
 
-const clothLabels: Record<ClothType, string> = {
-  shirt: "Shirt",
-  "t-shirt": "T-Shirt",
-  pants: "Pants",
-  jacket: "Jacket",
-  dress: "Dress",
-  skirt: "Skirt",
-  hoodie: "Hoodie",
-  kurta: "Kurta",
-  saree: "Saree",
-};
+export default function DetectionResult({ clothType, colorName, colorHex, onTypeChange, onColorChange }: DetectionResultProps) {
+  const known = COLOR_CHOICES.some((c) => c.name === colorName);
 
-export default function DetectionResult({ clothType, colorName, colorHex }: DetectionResultProps) {
   return (
-    <div className="glass-card flex flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-6">
-      <div className="flex items-center gap-4 sm:gap-6">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 sm:h-14 sm:w-14">
-          <span className="material-symbols-outlined text-2xl text-primary">
-            {clothIcons[clothType] || "checkroom"}
-          </span>
-        </div>
-        <div className="flex-1">
-          <p className="text-xs font-medium text-muted-foreground sm:text-sm">Detected Clothing</p>
-          <p className="text-lg font-bold text-foreground sm:text-xl">
-            {clothLabels[clothType] || clothType}
-          </p>
-        </div>
-      </div>
-      <div className="flex items-center gap-3 border-t border-border/50 pt-3 sm:ml-auto sm:border-t-0 sm:pt-0">
+    <div className="glass-card rounded-2xl p-4 sm:p-6">
+      <div className="flex flex-wrap items-center gap-4 sm:gap-6">
         <div
-          className="h-10 w-10 rounded-lg shadow-inner ring-1 ring-border/50"
+          className="h-12 w-12 rounded-xl shadow-inner ring-1 ring-border/50 sm:h-14 sm:w-14"
           style={{ backgroundColor: colorHex }}
         />
-        <div>
-          <p className="text-xs font-medium text-muted-foreground sm:text-sm">Color</p>
-          <p className="font-semibold text-foreground">{colorName}</p>
-        </div>
+        <label className="flex flex-col text-xs font-medium text-muted-foreground sm:text-sm">
+          Colour
+          <select
+            className={selectClass}
+            value={colorName}
+            onChange={(e) => {
+              const choice = COLOR_CHOICES.find((c) => c.name === e.target.value);
+              if (choice) onColorChange(choice);
+            }}
+          >
+            {!known && <option value={colorName}>{colorName}</option>}
+            {COLOR_CHOICES.map((c) => (
+              <option key={c.name} value={c.name}>{c.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col text-xs font-medium text-muted-foreground sm:text-sm">
+          Clothing
+          <select
+            className={selectClass}
+            value={clothType}
+            onChange={(e) => onTypeChange(e.target.value as ClothType)}
+          >
+            {Object.entries(CLOTH_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
       </div>
+      <p className="mt-3 text-xs text-muted-foreground">
+        This is our best guess. If it's wrong, change it here and the matches update.
+      </p>
     </div>
   );
 }

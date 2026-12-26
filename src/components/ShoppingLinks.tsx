@@ -5,10 +5,12 @@ import { ExternalLink } from "lucide-react";
 interface ShoppingLinksProps {
   suggestion: ColorSuggestion;
   gender: "men" | "women";
+  /** Every piece of the outfit, so Pinterest can search the whole look. */
+  outfit?: string[];
 }
 
-export default function ShoppingLinks({ suggestion, gender }: ShoppingLinksProps) {
-  const links = getShoppingLinks(suggestion.colorName, suggestion.itemType, gender);
+export default function ShoppingLinks({ suggestion, gender, outfit }: ShoppingLinksProps) {
+  const links = getShoppingLinks(suggestion.colorName, suggestion.itemType, gender, outfit);
 
   return (
     <div className="space-y-4">
@@ -42,7 +44,9 @@ export default function ShoppingLinks({ suggestion, gender }: ShoppingLinksProps
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-foreground">{link.store}</p>
-                <p className="truncate text-xs text-muted-foreground">Search results →</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {outfit && link.store === "Pinterest" ? "Full outfit →" : "Search results →"}
+                </p>
               </div>
               <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" />
             </a>

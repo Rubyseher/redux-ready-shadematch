@@ -2,32 +2,29 @@ import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export default function ThemeToggle() {
-  const [dark, setDark] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return (
-      localStorage.getItem("theme") === "dark" ||
-      (!localStorage.getItem("theme") && window.matchMedia("(prefers-color-scheme: dark)").matches)
-    );
-  });
+  // Light unless the user has picked dark with this button. The older "theme"
+  // key was written automatically from the device setting, so it is ignored.
+  const [dark, setDark] = useState(
+    () => typeof window !== "undefined" && localStorage.getItem("theme-choice") === "dark"
+  );
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (dark) {
-      root.classList.add("dark");
-      localStorage.setItem("theme", "dark");
-    } else {
-      root.classList.remove("dark");
-      localStorage.setItem("theme", "light");
-    }
+    document.documentElement.classList.toggle("dark", dark);
   }, [dark]);
+
+  const toggle = () => {
+    localStorage.setItem("theme-choice", dark ? "light" : "dark");
+    setDark(!dark);
+  };
 
   return (
     <button
-      onClick={() => setDark(!dark)}
-      className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-      aria-label="Toggle dark mode"
+      onClick={toggle}
+      className="flex items-center gap-1.5 rounded-full border border-border bg-card p-2 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:px-3"
+      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
     >
-      {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+      {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+      <span className="hidden sm:inline">{dark ? "Light" : "Dark"}</span>
     </button>
   );
 }

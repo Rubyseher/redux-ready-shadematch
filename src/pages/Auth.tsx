@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { loginWithEmail, signUpWithEmail, signInWithGoogle } from "@/lib/firebase";
-import { Sparkles, Mail, Lock, Chrome } from "lucide-react";
+import { ArrowLeft, Shirt, Mail, Lock, Chrome } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 
@@ -13,6 +13,8 @@ export default function Auth() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [googlePending, setGooglePending] = useState(false);
+  const googleAttempt = useRef(0);
   const navigate = useNavigate();
   const { toast } = useToast();
   const { user, loading: authLoading, firebaseReady } = useAuth();
@@ -45,20 +47,30 @@ export default function Auth() {
     }
   };
 
+  // Google sign-in runs in a popup that may never report back if it is closed
+  // or left open, so it has its own state and never locks the rest of the form.
   const handleGoogle = async () => {
-    setLoading(true);
+    const attempt = ++googleAttempt.current;
+    setGooglePending(true);
     try {
       await signInWithGoogle();
       toast({ title: "Signed in with Google!" });
       navigate("/");
     } catch (err: any) {
-      toast({
-        title: "Error",
-        description: err.message || "Google sign-in failed",
-        variant: "destructive",
-      });
+      // Closing the popup, or starting a second one, is not an error to show.
+      const dismissed = ["auth/popup-closed-by-user", "auth/cancelled-popup-request"].includes(err?.code);
+      if (!dismissed) {
+        toast({
+          title: "Error",
+          description:
+            err?.code === "auth/popup-blocked"
+              ? "Your browser blocked the Google window. Allow pop-ups and try again."
+              : err.message || "Google sign-in failed",
+          variant: "destructive",
+        });
+      }
     } finally {
-      setLoading(false);
+      if (attempt === googleAttempt.current) setGooglePending(false);
     }
   };
 
@@ -73,11 +85,18 @@ export default function Auth() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-4">
+      <Link
+        to="/"
+        className="flex w-full max-w-md items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Back
+      </Link>
       <Card className="w-full max-w-md border-border/50 bg-card/80 backdrop-blur-lg">
         <CardHeader className="text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-            <Sparkles className="h-6 w-6 text-primary" />
+            <Shirt className="h-6 w-6 text-primary" />
           </div>
           <CardTitle className="text-2xl font-bold text-foreground">
             {isLogin ? "Welcome Back" : "Create Account"}
@@ -93,10 +112,9 @@ export default function Auth() {
             variant="outline"
             className="w-full gap-2"
             onClick={handleGoogle}
-            disabled={loading}
           >
             <Chrome className="h-4 w-4" />
-            Continue with Google
+            {googlePending ? "Waiting for Google… tap to retry" : "Continue with Google"}
           </Button>
 
           <div className="relative">

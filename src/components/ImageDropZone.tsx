@@ -9,14 +9,12 @@ interface ImageDropZoneProps {
 export default function ImageDropZone({ onImageLoad }: ImageDropZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
-  const [showCamera, setShowCamera] = useState(false);
 
   const handleFile = useCallback(
     (file: File) => {
       if (!file.type.startsWith("image/")) return;
       const url = URL.createObjectURL(file);
       setPreview(url);
-      setShowCamera(false);
       const img = new Image();
       img.crossOrigin = "anonymous";
       img.onload = () => onImageLoad(img);
@@ -28,7 +26,6 @@ export default function ImageDropZone({ onImageLoad }: ImageDropZoneProps) {
   const handleCameraCapture = useCallback(
     (img: HTMLImageElement) => {
       setPreview(img.src);
-      setShowCamera(false);
       onImageLoad(img);
     },
     [onImageLoad]
@@ -43,10 +40,6 @@ export default function ImageDropZone({ onImageLoad }: ImageDropZoneProps) {
     },
     [handleFile]
   );
-
-  if (showCamera) {
-    return <CameraCapture onCapture={handleCameraCapture} />;
-  }
 
   return (
     <div className="space-y-3">
@@ -67,7 +60,7 @@ export default function ImageDropZone({ onImageLoad }: ImageDropZoneProps) {
         className={`relative cursor-pointer rounded-2xl border-2 border-dashed transition-all duration-300
           ${isDragging
             ? "border-primary bg-primary/5 scale-[1.02]"
-            : "border-border hover:border-primary/50 hover:bg-muted/50"
+            : "border-primary/40 bg-gradient-to-br from-primary/5 via-card to-accent/10 hover:border-accent"
           }
           ${preview ? "p-3 sm:p-4" : "p-8 sm:p-12"}
         `}
@@ -102,19 +95,15 @@ export default function ImageDropZone({ onImageLoad }: ImageDropZoneProps) {
         )}
       </div>
 
-      {/* Camera option */}
-      {!preview && (
-        <div className="flex items-center gap-3">
-          <div className="h-px flex-1 bg-border" />
-          <span className="text-xs text-muted-foreground">or</span>
-          <div className="h-px flex-1 bg-border" />
-        </div>
-      )}
-      {!preview && (
-        <div className="flex justify-center">
-          <CameraCapture onCapture={handleCameraCapture} />
-        </div>
-      )}
+      {/* Camera option: stays available after an upload */}
+      <div className="flex items-center gap-3">
+        <div className="h-px flex-1 bg-border" />
+        <span className="text-xs text-muted-foreground">or</span>
+        <div className="h-px flex-1 bg-border" />
+      </div>
+      <div className="flex justify-center">
+        <CameraCapture onCapture={handleCameraCapture} />
+      </div>
     </div>
   );
 }
