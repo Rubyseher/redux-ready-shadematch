@@ -17,6 +17,7 @@ import {
   CLOTH_LABELS,
   type ClothType,
 } from "@/lib/colorAnalysis";
+import { guessGarment } from "@/lib/garmentModel";
 import { getAIColorSuggestions, isGeminiConfigured, readPhoto } from "@/lib/geminiService";
 import { bestOf, slotOf, suggest, EMPTY_PROFILE, type Piece, type Slot, type StyleProfile, type Suggestion } from "@/lib/outfit";
 import { useLocalState } from "@/lib/localStore";
@@ -101,16 +102,19 @@ export default function Index() {
       setThumbnail(createThumbnail(img));
       const guess = analyzeImage(img);
       const color = { name: guess.name, hex: guess.hex };
+      const id = ++request.current;
+      setClothType(null);
+      setDetectedColor(null);
+      setIsAiLoading(false);
       if (aiPhoto === "yes" && isGeminiConfigured()) {
-        setClothType(null);
-        setDetectedColor(null);
-        const id = ++request.current;
         setIsAiLoading(true);
         const reading = await readPhoto(img);
         if (id !== request.current) return;
         if (reading) return show(reading.clothType, { name: reading.colorName, hex: reading.colorHex }, gender);
       }
-      await show(guess.clothType, color, gender);
+      const type = ((await guessGarment(img, false)) as ClothType | null) ?? guess.clothType;
+      if (id !== request.current) return;
+      await show(type, color, gender);
     },
     [aiPhoto, gender, show]
   );

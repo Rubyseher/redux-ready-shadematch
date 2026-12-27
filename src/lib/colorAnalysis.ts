@@ -11,98 +11,120 @@ type RGB = [number, number, number];
 
 const distance = (a: RGB, b: RGB) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+type Lab = [number, number, number];
+
+function toLab([r, g, b]: RGB): Lab {
+  const lin = (v: number) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const R = lin(r), G = lin(g), B = lin(b);
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047);
+  const y = f(0.2126 * R + 0.7152 * G + 0.0722 * B);
+  const z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+/** Lightness counts for less, so creases and shadows stay with their surface. */
+const apart = (p: Lab, q: Lab) => Math.hypot((p[0] - q[0]) * LIGHTNESS_WEIGHT, p[1] - q[1], p[2] - q[2]);
+const LIGHTNESS_WEIGHT = 0.6;
+
+function cluster(points: Lab[], weights: number[], k: number) {
+  if (!points.length) return [];
+  const centres: Lab[] = [points[0]];
+  while (centres.length < Math.min(k, points.length)) {
+    let far = 0, best = -1;
+    points.forEach((p, i) => {
+      const d = Math.min(...centres.map((c) => apart(p, c)));
+      if (d > best) { best = d; far = i; }
+    });
+    centres.push(points[far]);
+  }
+  let share: number[] = [];
+  for (let round = 0; round < 8; round++) {
+    const sums = centres.map(() => [0, 0, 0, 0]);
+    points.forEach((p, i) => {
+      let at = 0, best = Infinity;
+      centres.forEach((c, j) => { const d = apart(p, c); if (d < best) { best = d; at = j; } });
+      const s = sums[at], w = weights[i];
+      s[0] += p[0] * w; s[1] += p[1] * w; s[2] += p[2] * w; s[3] += w;
+    });
+    sums.forEach((s, j) => { if (s[3]) centres[j] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; });
+    share = sums.map((s) => s[3]);
+  }
+  const total = share.reduce((a, b) => a + b, 0);
+  return centres.map((centre, j) => ({ centre, share: share[j] / total }));
+}
+
 /**
  * Splits the photo into background and garment. Background colours are read
- * from the four corners and flood-filled inwards from the edges, so a beige
- * wall or a white sheet no longer gets averaged into the garment colour.
+ * from the whole border and flood-filled inwards, so a patterned floor or a
+ * bed sheet is not averaged into the garment colour.
  * Returns null when nothing stands out (the garment fills the frame).
  */
-function findForeground(data: Uint8ClampedArray, width: number, height: number): Uint8Array | null {
+function findForeground(data: Uint8ClampedArray, width: number, height: number, lab: Lab[]): Uint8Array | null {
   const total = width * height;
-  const pixel = (i: number): RGB => [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
-  const transparent = (i: number) => data[i * 4 + 3] < 200;
-
-  const patch = Math.max(2, Math.round(Math.min(width, height) * 0.05));
-  const corners: RGB[] = [];
-  for (const [x0, y0] of [[0, 0], [width - patch, 0], [0, height - patch], [width - patch, height - patch]]) {
-    const sum: RGB = [0, 0, 0];
-    let count = 0;
-    for (let y = y0; y < y0 + patch; y++) {
-      for (let x = x0; x < x0 + patch; x++) {
-        const i = y * width + x;
-        if (transparent(i)) continue;
-        const c = pixel(i);
-        sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2];
-        count++;
-      }
+  const ring = Math.max(2, Math.round(Math.min(width, height) * 0.04));
+  const border: Lab[] = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const edge = x < ring || y < ring || x >= width - ring || y >= height - ring;
+      if (edge && data[(y * width + x) * 4 + 3] >= 200) border.push(lab[y * width + x]);
     }
-    if (count) corners.push([sum[0] / count, sum[1] / count, sum[2] / count]);
   }
+  const grounds = cluster(border, border.map(() => 1), 4).filter((c) => c.share >= 0.08);
+  const toGround = (p: Lab) => Math.min(...grounds.map((g) => apart(p, g.centre)), Infinity);
 
-  const toBackground = (c: RGB) => Math.min(...corners.map((k) => distance(c, k)), Infinity);
   const background = new Uint8Array(total);
   const queue: number[] = [];
   const mark = (i: number) => { background[i] = 1; queue.push(i); };
-
+  const near = 14, soft = 26, step = 4;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       if (x > 0 && y > 0 && x < width - 1 && y < height - 1) continue;
       const i = y * width + x;
-      if (transparent(i) || toBackground(pixel(i)) < 48) mark(i);
+      if (data[i * 4 + 3] < 200 || toGround(lab[i]) < near) mark(i);
     }
   }
-
   while (queue.length) {
     const i = queue.pop()!;
     const x = i % width;
     const y = (i - x) / width;
-    const from = pixel(i);
     for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
       const j = ny * width + nx;
       if (background[j]) continue;
-      const c = pixel(j);
-      const d = toBackground(c);
+      const d = toGround(lab[j]);
       // The second rule follows soft shadows and lighting gradients.
-      if (transparent(j) || d < 48 || (d < 90 && distance(c, from) < 8)) mark(j);
+      if (data[j * 4 + 3] < 200 || d < near || (d < soft && apart(lab[j], lab[i]) < step)) mark(j);
     }
   }
 
   const mask = new Uint8Array(total);
   let count = 0;
-  for (let i = 0; i < total; i++) {
-    if (!background[i] && !transparent(i)) { mask[i] = 1; count++; }
-  }
-  return count >= total * 0.04 ? mask : null;
+  for (let i = 0; i < total; i++) if (!background[i] && data[i * 4 + 3] >= 200) { mask[i] = 1; count++; }
+  return count >= total * 0.08 ? mask : null;
 }
 
-/** The most common colour in the selection, not the mean of everything in it. */
-function dominantRgb(data: Uint8ClampedArray, include: (i: number) => boolean, total: number): RGB | null {
-  const bins = new Map<number, { count: number; sum: RGB }>();
-  for (let i = 0; i < total; i++) {
+/** The colour covering most of the garment, trusting the middle of the photo more. */
+function dominantRgb(data: Uint8ClampedArray, width: number, height: number, lab: Lab[], include: (i: number) => boolean): RGB | null {
+  const points: Lab[] = [], weights: number[] = [], at: number[] = [];
+  const sigma = 0.25;
+  for (let i = 0; i < width * height; i++) {
     if (!include(i)) continue;
-    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
-    const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
-    const bin = bins.get(key) ?? { count: 0, sum: [0, 0, 0] as RGB };
-    bin.count++;
-    bin.sum[0] += r; bin.sum[1] += g; bin.sum[2] += b;
-    bins.set(key, bin);
+    const dx = ((i % width) + 0.5) / width - 0.5;
+    const dy = (Math.floor(i / width) + 0.5) / height - 0.5;
+    points.push(lab[i]); at.push(i);
+    weights.push(Math.exp(-(dx * dx + dy * dy) / (2 * sigma * sigma)));
   }
-  let best: { count: number; sum: RGB } | null = null;
-  for (const bin of bins.values()) if (!best || bin.count > best.count) best = bin;
-  if (!best) return null;
-
-  const centre: RGB = [best.sum[0] / best.count, best.sum[1] / best.count, best.sum[2] / best.count];
-  const sum: RGB = [0, 0, 0];
-  let count = 0;
-  for (let i = 0; i < total; i++) {
-    if (!include(i)) continue;
-    const c: RGB = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
-    if (distance(c, centre) > 50) continue;
-    sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2];
-    count++;
-  }
-  return [Math.round(sum[0] / count), Math.round(sum[1] / count), Math.round(sum[2] / count)];
+  const found = cluster(points, weights, 3);
+  if (!found.length) return null;
+  const top = found.reduce((a, b) => (b.share > a.share ? b : a)).centre;
+  const sum = [0, 0, 0, 0];
+  points.forEach((p, n) => {
+    if (apart(p, top) > 14) return;
+    const i = at[n] * 4, w = weights[n];
+    sum[0] += data[i] * w; sum[1] += data[i + 1] * w; sum[2] += data[i + 2] * w; sum[3] += w;
+  });
+  return [Math.round(sum[0] / sum[3]), Math.round(sum[1] / sum[3]), Math.round(sum[2] / sum[3])];
 }
 
 /**
@@ -165,13 +187,15 @@ function guessClothType(mask: Uint8Array, width: number, height: number): ClothT
 
 export function analyzePixels(data: Uint8ClampedArray, width: number, height: number): ImageAnalysis {
   const total = width * height;
-  const mask = findForeground(data, width, height);
+  const lab: Lab[] = [];
+  for (let i = 0; i < total; i++) lab.push(toLab([data[i * 4], data[i * 4 + 1], data[i * 4 + 2]]));
+  const mask = findForeground(data, width, height, lab);
   const inCentre = (i: number) => {
     const x = i % width;
     const y = Math.floor(i / width);
     return x > width * 0.3 && x < width * 0.7 && y > height * 0.3 && y < height * 0.7 && data[i * 4 + 3] >= 200;
   };
-  const rgb = dominantRgb(data, mask ? (i) => mask[i] === 1 : inCentre, total);
+  const rgb = dominantRgb(data, width, height, lab, mask ? (i) => mask[i] === 1 : inCentre);
 
   if (!rgb) {
     return { hex: "#808080", name: "Dark Gray", hsl: [0, 0, 50], clothType: "shirt" };
@@ -182,7 +206,7 @@ export function analyzePixels(data: Uint8ClampedArray, width: number, height: nu
   const hsl = rgbToHsl(r, g, b);
   const clothType = mask ? guessClothType(mask, width, height) : "shirt";
 
-  return { hex, name: getColorName(hsl), hsl, clothType };
+  return { hex, name: getColorName(hsl, toLab(rgb)), hsl, clothType };
 }
 
 export function analyzeImage(img: HTMLImageElement): ImageAnalysis {
@@ -235,8 +259,12 @@ function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
   return [Math.round(h * 360), Math.round(s * 100), Math.round(l * 100)];
 }
 
-function getColorName(hsl: [number, number, number]): string {
+function getColorName(hsl: [number, number, number], lab: Lab): string {
   const [h, s, l] = hsl;
+  // Nearly colourless shades are named by lightness, so a shaded white is not called blue.
+  if (Math.hypot(lab[1], lab[2]) < 5) {
+    return lab[0] < 22 ? "Black" : lab[0] < 45 ? "Dark Gray" : lab[0] < 80 ? "Light Gray" : "White";
+  }
   if (l < 15) return "Black";
   if (l > 85 && s < 15) return "White";
   if (s < 12) return l < 50 ? "Dark Gray" : "Light Gray";

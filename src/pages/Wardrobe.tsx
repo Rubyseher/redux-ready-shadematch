@@ -6,6 +6,7 @@ import GenderSelector from "@/components/GenderSelector";
 import ThemeToggle from "@/components/ThemeToggle";
 import Mannequin from "@/components/Mannequin";
 import { analyzeImage, COLOR_CHOICES, getShoppingLinks } from "@/lib/colorAnalysis";
+import { guessGarment } from "@/lib/garmentModel";
 import { isGeminiConfigured, readPhoto } from "@/lib/geminiService";
 import { createThumbnail } from "@/lib/imageUtils";
 import { useLocalState } from "@/lib/localStore";
@@ -65,6 +66,11 @@ export default function Wardrobe() {
     if (!setCloset(next)) toast.error(FULL);
   };
 
+  const guessOnDevice = async (img: HTMLImageElement) => {
+    const local = analyzeImage(img);
+    return { ...local, clothType: (await guessGarment(img, true)) ?? local.clothType };
+  };
+
   const addPhotos = async (files: File[]) => {
     let failed = 0;
     setAdding(files.length);
@@ -74,7 +80,7 @@ export default function Wardrobe() {
         const reading = aiPhoto === "yes" && isGeminiConfigured() ? await readPhoto(img) : null;
         const guess = reading
           ? { clothType: reading.clothType, name: reading.colorName, hex: reading.colorHex }
-          : analyzeImage(img);
+          : await guessOnDevice(img);
         update([
           {
             id: newId(),
@@ -148,7 +154,7 @@ export default function Wardrobe() {
           {closet.length > 0 && (
             <>
               <p className="mt-4 text-sm font-medium text-foreground">
-                Check each piece. The guess is often wrong, so fix the type and colour here.
+                Check each piece. The guess can be wrong, so fix the type and colour here.
               </p>
               <ul className="mt-2 grid gap-3 sm:grid-cols-2">
                 {closet.map((item) => (
