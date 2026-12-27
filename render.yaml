@@ -13,7 +13,7 @@ staticSites:
       - key: VITE_APP_DESCRIPTION
         value: Upload your clothing and get instant styling suggestions
       - key: VITE_APP_EMAIL
-        value: hello@shadematch.app
+        value: ruby.seher000@gmail.com
       - key: VITE_APP_GITHUB
         value: https://github.com/Rubyseher/redux-ready-shadematch
       - key: VITE_FIREBASE_API_KEY
